@@ -138,7 +138,7 @@ export default function ListingScreen() {
               onPress={() => run('st', () => backend.updateListingStatus(l.id, l.status === 'paused' ? 'active' : 'paused'))} />
           ) : null}
           {l.status !== 'sold' && l.status !== 'reserved' ? (
-            <Button size="sm" style={{ flex: 1.35 }} kind="ghost" icon="checkmark-done" title="Mark sold" onPress={async () => {
+            <Button size="sm" style={{ flex: 1.35 }} kind="ghost" icon="checkmark-done" title="Sold" onPress={async () => {
               if (await confirmAsk('Mark as sold?', 'The ad will close and open offers will end.')) run('sold', () => backend.updateListingStatus(l.id, 'sold'));
             }} />
           ) : null}
@@ -180,7 +180,7 @@ export default function ListingScreen() {
           </Row>
           {mine && isOpen(o) && l.status === 'active' ? (
             <Row gap={8}>
-              <Button size="sm" title={`Accept ${rsShort(o.amount)}`} icon="checkmark" style={{ flex: 1.7 }} loading={busy === `a${o.id}`}
+              <Button size="sm" title={o.status === 'countered' ? `Accept ${rsShort(o.amount)}` : 'Accept'} icon="checkmark" style={{ flex: 1.7 }} loading={busy === `a${o.id}`}
                 onPress={async () => {
                   if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.amount)}. Both numbers will be shared.`)) {
                     run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));

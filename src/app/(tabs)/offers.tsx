@@ -83,7 +83,7 @@ function OfferList({ data, loading, role, onChange }: { data?: Offer[]; loading:
             {o.message ? <Txt v="small" muted style={{ fontStyle: 'italic' }}>"{o.message}"</Txt> : null}
             {open && role === 'seller' ? (
               <Row gap={8}>
-                <Button size="sm" icon="checkmark" title={`Accept ${rsShort(o.amount)}`} style={{ flex: 1.7 }} loading={busy === `a${o.id}`}
+                <Button size="sm" icon="checkmark" title={o.status === 'countered' ? `Accept ${rsShort(o.amount)}` : 'Accept'} style={{ flex: 1.7 }} loading={busy === `a${o.id}`}
                   onPress={async () => {
                     if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.amount)}. Both numbers will be shared.`)) {
                       run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));
