@@ -6,7 +6,7 @@ export default function Privacy() {
     <LegalPage title="Privacy policy" intro="This explains what Sauda collects, who can see it and how to remove it."
       sections={[
         ['What we collect', [
-          'Email address, to log you in with a code.',
+          'Email address and password, to log you in. The password is stored only in scrambled (hashed) form. We do not check yet that the email is really yours.',
           'Name, city and mobile number that you type in. We do not check the number by SMS yet.',
           'Your ads (text, price, area, photos), offers, deals, ratings, chat messages, saved ads and reports.',
           'Our hosting providers keep technical logs, such as IP address and time of request, to run and protect the service.',
@@ -21,7 +21,7 @@ export default function Privacy() {
           'To run the marketplace, keep it safe and answer you. We do not sell your data and we show no third-party ads.',
         ]],
         ['Where it is stored', [
-          'Data is stored with Supabase (database, login and photos) and the website is hosted by Render. An email provider delivers login codes. These companies may keep data outside Pakistan.',
+          'Data is stored with Supabase (database, login and photos) and the website is hosted by Render. To stop fake accounts we keep a scrambled form of the network address for up to 2 days or until the next sign-up after that. These companies may keep data outside Pakistan.',
           'Your login is kept on your device so you stay signed in.',
         ]],
         ['Deleting your account', [

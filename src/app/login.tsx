@@ -16,6 +16,10 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const usePassword = backend.login === 'password';
+  const [isNew, setIsNew] = useState(false);
+  const [pw, setPw] = useState('');
+  const [show, setShow] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('Lahore');
   const [busy, setBusy] = useState(false);
@@ -37,13 +41,39 @@ export default function Login() {
   }
   const done = () => { refresh(); router.canGoBack() ? router.back() : router.replace('/'); };
 
+  async function afterLogin(userId: string) {
+    const [p, myPhone] = await Promise.all([backend.getProfile(userId), backend.getMyPhone()]);
+    await reloadMe();
+    if (p?.name) { setName(p.name); if (p.city) setCity(p.city); }
+    if (!p?.name || !myPhone) setStep('profile'); else done();
+  }
+
   return (
     <Screen header={<TopBar title="" />} maxWidth={460}>
       <LinearGradient colors={[c.brand, '#18A88A']} style={{ width: 64, height: 64, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={step === 'profile' ? 'person' : 'mail'} size={30} color="#fff" />
       </LinearGradient>
 
-      {step === 'email' ? (
+      {step === 'email' && usePassword ? (
+        <>
+          <Txt v="h1">{isNew ? 'Create your account' : 'Log in'}</Txt>
+          <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+            autoComplete="email" placeholder="you@example.com" autoFocus />
+          <Input label="Password" value={pw} onChangeText={setPw} secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} maxLength={72}
+            autoComplete={isNew ? 'new-password' : 'current-password'} placeholder="At least 8 characters"
+            hint={isNew ? 'Keep it safe: a forgotten password cannot be reset by email yet.' : undefined} />
+          <Txt v="smallStrong" color={c.brand} onPress={() => setShow(v => !v)}>{show ? 'Hide password' : 'Show password'}</Txt>
+          {err ? <ErrorBox text={err} /> : null}
+          <Button title={isNew ? 'Create account' : 'Log in'} size="lg" disabled={!mailOk || pw.length < 8} loading={busy} onPress={() => go(async () => {
+            const s = isNew ? await backend.signUp(mail, pw) : await backend.signIn(mail, pw);
+            setPw('');
+            await afterLogin(s.userId);
+          })} />
+          <Button kind="ghost" title={isNew ? 'I already have an account' : 'New here? Create an account'} onPress={() => { setIsNew(v => !v); setErr(null); }} />
+        </>
+      ) : null}
+
+      {step === 'email' && !usePassword ? (
         <>
           <Txt v="h1">Log in with your email</Txt>
           <Txt muted>We'll email you a login code. No password needed.</Txt>
@@ -63,10 +93,7 @@ export default function Login() {
           {err ? <ErrorBox text={err} /> : null}
           <Button title="Verify" size="lg" disabled={code.length < 6} loading={busy} onPress={() => go(async () => {
             const s = await backend.verifyOtp(mail, code);
-            const [p, myPhone] = await Promise.all([backend.getProfile(s.userId), backend.getMyPhone()]);
-            await reloadMe();
-            if (p?.name) { setName(p.name); if (p.city) setCity(p.city); }
-            if (!p?.name || !myPhone) setStep('profile'); else done();
+            await afterLogin(s.userId);
           })} />
           <Row style={{ justifyContent: 'space-between' }}>
             <Button kind="ghost" size="sm" title="Change email" onPress={() => { setStep('email'); setCode(''); }} />

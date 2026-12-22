@@ -64,6 +64,21 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { data } = await sb.auth.getSession();
       return toSession(data.session);
     },
+    login: process.env.EXPO_PUBLIC_LOGIN === 'code' ? 'code' : 'password',
+    async signIn(email, password) {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error?.code === 'invalid_credentials') throw new Error('Wrong email or password.');
+      fail(error);
+      return toSession(data.session)!;
+    },
+    async signUp(email, password) {
+      const res = await fetch(`${url}/functions/v1/signup`, {
+        method: 'POST', headers: { apikey: anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+      });
+      const out = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(out?.error ?? 'Could not create the account. Please try again.');
+      return this.signIn(email, password);
+    },
     async sendOtp(email) {
       const { error } = await sb.auth.signInWithOtp({ email });
       fail(error);

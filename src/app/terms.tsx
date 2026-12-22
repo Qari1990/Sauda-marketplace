@@ -9,7 +9,7 @@ export default function Terms() {
           'Sauda is a place where buyers and sellers find each other. We do not own, check, deliver or guarantee any item, and we do not handle payments. The sale is between the buyer and the seller.',
         ]],
         ['Your account', [
-          'You must be 18 or older, give a correct name and your own mobile number, and use one account. Do not share your login codes.',
+          'You must be 18 or older, give a correct name and your own mobile number, and use one account. Use your own email address and do not share your password or login codes.',
         ]],
         ['Ads', [
           'Post only items you own or may sell, with honest details, real photos and a real price. Do not put phone numbers in ads or chats.',

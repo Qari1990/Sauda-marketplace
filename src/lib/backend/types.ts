@@ -20,6 +20,10 @@ export interface Backend {
 
   // auth
   getSession(): Promise<Session | null>;
+  /** 'password' until email sending is set up, then 'code' (EXPO_PUBLIC_LOGIN=code) */
+  login: 'password' | 'code';
+  signIn(email: string, password: string): Promise<Session>;
+  signUp(email: string, password: string): Promise<Session>;
   sendOtp(email: string): Promise<void>;
   verifyOtp(email: string, code: string): Promise<Session>;
   signOut(): Promise<void>;

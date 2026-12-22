@@ -166,6 +166,9 @@ export function createDemoBackend(): Backend {
     mode: 'demo',
 
     async getSession() { return (await load()).session; },
+    login: 'code',
+    async signIn() { throw new Error('Demo mode uses a code.'); },
+    async signUp() { throw new Error('Demo mode uses a code.'); },
     async sendOtp() { /* demo: code is always 123456 */ },
     async verifyOtp(email, code) {
       const s = await load();
