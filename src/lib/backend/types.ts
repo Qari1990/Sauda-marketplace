@@ -5,13 +5,13 @@ import type {
 
 export interface Session {
   userId: string;
-  phone: string;
+  email: string;
 }
 
 /**
  * Everything the app needs from a server. There are two implementations:
  *  - demo: runs fully on the device with sample data (no accounts needed)
- *  - supabase: the real backend (Postgres + phone OTP + storage)
+ *  - supabase: the real backend (Postgres + email code login + storage)
  * Business rules (offer expiry, who can see a phone number, etc.) are enforced
  * server-side in supabase/migrations; the demo backend mirrors the same rules.
  */
@@ -20,10 +20,16 @@ export interface Backend {
 
   // auth
   getSession(): Promise<Session | null>;
-  sendOtp(phone: string): Promise<void>;
-  verifyOtp(phone: string, code: string): Promise<Session>;
+  sendOtp(email: string): Promise<void>;
+  verifyOtp(email: string, code: string): Promise<Session>;
   signOut(): Promise<void>;
   onAuthChange(cb: (s: Session | null) => void): () => void;
+
+  /** own contact number (E.164), private until a deal */
+  getMyPhone(): Promise<string | null>;
+  setMyPhone(phone: string): Promise<void>;
+  /** permanently removes the account; fails while a deal is in progress */
+  deleteAccount(): Promise<void>;
 
   // profiles
   getProfile(id: string): Promise<Profile | null>;

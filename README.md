@@ -13,7 +13,8 @@ a live ticker of offers, a deal meter on every card (how close the best offer is
 
 ## What's in this MVP
 
-- **Phone OTP login** (no passwords), name + city profile.
+- **Email code login** (no passwords), name + city + private mobile number (not SMS-verified yet).
+- **Privacy policy, terms and in-app account deletion**.
 - **Post an ad**: up to 8 photos, category, condition, city/area, price, with a live **price check** against similar ads.
 - **Browse & search**: categories, keyword search, city / condition / price filters, sort by newest, price or most offers. Featured ads first.
 - **Open offer board** on every ad: amount, status and countdown of every offer are visible to everyone; buyer names are masked ("Buyer 1, 2...").
@@ -21,7 +22,7 @@ a live ticker of offers, a deal meter on every card (how close the best offer is
 - **Seller actions**: accept, decline, or counter. Buyer can accept the counter in one tap.
 - **Deals**: accepting creates a deal and reserves the ad. Both sides can then **reveal the other's number** (call / WhatsApp / copy). Every reveal is written to a **reveal log** both can see.
 - **Completion & trust**: both confirm hand-over -> deal completed, ad marked sold, deal counts go up. **Ratings only after a completed deal** (one per person per deal). **Backing out** of an agreed deal adds to a public back-out count.
-- **Trust profile**: phone verified / ID verified badges, rating, completed deals, back-outs, reviews, active ads, "last seen" (can be hidden).
+- **Trust profile**: ID verified badge, rating, completed deals, back-outs, reviews, active ads, "last seen" (can be hidden).
 - **In-app chat** per ad with quick replies; phone numbers typed in chat are blocked so contact goes through the deal flow.
 - Saved ads, my ads (pause / resume / mark sold), report ad, share, dark mode, responsive layout for phones and desktop web.
 
@@ -30,7 +31,7 @@ Not built on purpose: the product "pool" / bidding-for-income feature (needs leg
 ## Tech
 
 - **App**: Expo SDK 58 (React Native + Expo Router), one codebase for Android, iOS and web. TypeScript.
-- **Backend**: Supabase (Postgres, phone OTP auth, storage for photos, realtime for chat).
+- **Backend**: Supabase (Postgres, email code auth, storage for photos, realtime for chat).
   All trust rules run **inside the database** (`supabase/migrations/`), so a modified app cannot break them:
   row-level security, private phone table, and functions `make_offer`, `respond_offer`, `reveal_phone`,
   `confirm_deal`, `cancel_deal`, `leave_review`, `public_offer_board`.
@@ -49,17 +50,24 @@ npm run typecheck
 ## Connect the real backend (Supabase)
 
 1. Create a free project at supabase.com.
-2. SQL editor -> run `supabase/migrations/20261115000000_init.sql`.
-3. Authentication -> Providers -> **Phone**: enable it and connect an SMS provider (Twilio, MessageBird, Vonage...).
-4. Copy `.env.example` to `.env` and fill `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`
-   (Project Settings -> API).
+2. SQL editor -> run every file in `supabase/migrations/` in name order.
+3. Authentication -> Emails -> Templates: put `{{ .Token }}` in **both** "Confirm signup" and "Magic Link",
+   e.g. `<h2>Your Sauda code: {{ .Token }}</h2>`. Without it people get a link, not a code.
+4. Authentication -> Emails -> SMTP: add your own SMTP. Without it Supabase only emails your own team members.
+   Then set `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` and `EXPO_PUBLIC_CONTACT_EMAIL`
+   in `.env` (local) and on Render (live site). Never use the `service_role` / secret key in the app.
 5. Restart the app. The demo banner disappears and everything is stored in Supabase.
 
 `supabase/tests_scenario.sql` is a walk-through of the rules (low offer blocked, masked board, phone only for deal
-parties, rating only after completion, sold ad can't be re-opened) that was run against Postgres 16.
+parties, rating only after completion, sold ad can't be re-opened) that was run against Postgres 16
+(local copy with stub `auth`/`storage` schemas; never run it on the live project).
 
 To make an ad "featured" or give someone the "ID verified" badge, set `listings.featured_until` or
 `profiles.cnic_verified` from the Supabase dashboard (users can't change these themselves).
+
+## Live site
+
+Render static site `sauda-marketplace` builds `main` on every push: https://sauda-marketplace.onrender.com
 
 ## Build for Play Store
 

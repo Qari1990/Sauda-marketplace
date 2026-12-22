@@ -5,7 +5,7 @@ import type {
 } from '../types';
 import { seedListings, seedOffers, seedPhones, seedProfiles, seedReviews } from '../seed';
 import { computeInsight, effectiveStatus, isOpen, maskedBuyerLabels, validateOffer } from '../rules';
-import { prettyPhone } from '../format';
+import { normalizePkPhone, prettyPhone } from '../format';
 
 /**
  * Demo backend: the whole marketplace runs on this device with sample data.
@@ -13,13 +13,14 @@ import { prettyPhone } from '../format';
  * Other people are simulated: sellers reply to your offers, buyers make offers on your ads.
  */
 
-const KEY = 'sauda.demo.v1';
+const KEY = 'sauda.demo.v2';
 const DEMO_OTP = '123456';
 
 interface State {
   session: Session | null;
   profiles: Profile[];
   phones: Record<string, string>;
+  emails: Record<string, string>;
   listings: Listing[];
   offers: Offer[];
   deals: Deal[];
@@ -35,6 +36,7 @@ const fresh = (): State => ({
   session: null,
   profiles: structuredClone(seedProfiles),
   phones: { ...seedPhones },
+  emails: {},
   listings: structuredClone(seedListings),
   offers: structuredClone(seedOffers),
   deals: [], reveals: [], convos: [], messages: [],
@@ -160,20 +162,20 @@ export function createDemoBackend(): Backend {
 
     async getSession() { return (await load()).session; },
     async sendOtp() { /* demo: code is always 123456 */ },
-    async verifyOtp(phone, code) {
+    async verifyOtp(email, code) {
       const s = await load();
       if (code !== DEMO_OTP) throw new Error('Wrong code. In demo mode the code is 123456.');
-      let uid = Object.keys(s.phones).find(k => s.phones[k] === prettyPhone(phone));
+      let uid = Object.keys(s.emails).find(k => s.emails[k] === email);
       if (!uid) {
         uid = id('u');
-        s.phones[uid] = prettyPhone(phone);
+        s.emails[uid] = email;
         s.profiles.push({
-          id: uid, name: '', city: 'Lahore', avatar_url: null, phone_verified: true, cnic_verified: false,
+          id: uid, name: '', city: 'Lahore', avatar_url: null, phone_verified: false, cnic_verified: false,
           deals_completed: 0, backouts: 0, rating_avg: null, rating_count: 0, created_at: nowIso(),
           last_seen_at: nowIso(), show_last_seen: true,
         });
       }
-      s.session = { userId: uid, phone };
+      s.session = { userId: uid, email };
       await save();
       authListeners.forEach(cb => cb(s.session));
       return s.session;
@@ -187,6 +189,24 @@ export function createDemoBackend(): Backend {
     onAuthChange(cb) {
       authListeners.add(cb);
       return () => { authListeners.delete(cb); };
+    },
+
+    async getMyPhone() {
+      const s = await load();
+      return normalizePkPhone(s.phones[me(s)] ?? '');
+    },
+    async setMyPhone(phone) {
+      const s = await load();
+      s.phones[me(s)] = prettyPhone(phone);
+      await save();
+    },
+    async deleteAccount() {
+      const s = await load();
+      const uid = me(s);
+      if (s.deals.some(d => d.status === 'agreed' && (d.buyer_id === uid || d.seller_id === uid))) {
+        throw new Error('You have a deal in progress. Complete or cancel it first.');
+      }
+      await resetDemo();
     },
 
     async getProfile(uid) { return profile(await load(), uid) ?? null; },
@@ -382,7 +402,7 @@ export function createDemoBackend(): Backend {
         deal = createDeal(s, o, o.counter_amount!);
       } else {
         if (o.seller_id !== uid) throw new Error('Only the seller can respond.');
-        if (action === 'accept') deal = createDeal(s, o, o.status === 'countered' ? o.counter_amount! : o.amount);
+        if (action === 'accept') deal = createDeal(s, o, o.amount);
         else if (action === 'reject') o.status = 'rejected';
         else {
           if (!counterAmount || counterAmount <= o.amount) throw new Error('Counter must be higher than the offer.');

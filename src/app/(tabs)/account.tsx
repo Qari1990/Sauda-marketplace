@@ -6,7 +6,7 @@ import { backend } from '@/lib/backend';
 import { resetDemo } from '@/lib/backend/demo';
 import { useApp } from '@/lib/app-state';
 import { CITIES } from '@/lib/catalog';
-import { memberSince } from '@/lib/format';
+import { memberSince, normalizePkPhone, prettyPhone } from '@/lib/format';
 import { TrustLine } from '@/components/listing';
 import { Avatar, Button, Card, Chip, Divider, Empty, Icon, IconName, Input, Row, Screen, Segmented, Sheet, TopBar, Txt, confirmAsk, toast } from '@/components/ui';
 
@@ -29,13 +29,32 @@ export default function Account() {
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const e164 = normalizePkPhone(phone);
+
+  async function openEdit() {
+    setName(me?.name ?? ''); setCity(me?.city ?? '');
+    try { const p = await backend.getMyPhone(); setPhone(p ? prettyPhone(p) : ''); setEdit(true); } catch (e: any) { toast(e.message); }
+  }
+  async function removeAccount() {
+    if (!(await confirmAsk('Delete account?', 'Your profile, number, ads, photos, offers and chats will be removed for good. This cannot be undone.'))) return;
+    setBusy(true);
+    try { await backend.deleteAccount(); toast('Your account was deleted'); router.replace('/'); } catch (e: any) { toast(e.message); } finally { setBusy(false); }
+  }
 
   if (!session) {
     return (
       <Screen header={<TopBar title="Account" back={false} />}>
-        <Empty icon="person-circle" title="Welcome to Sauda" text="Log in with your mobile number. No password needed."
+        <Empty icon="person-circle" title="Welcome to Sauda" text="Log in with your email. No password needed."
           action={<Button title="Log in / Sign up" onPress={() => router.push('/login')} style={{ marginTop: 8 }} />} />
-        <Card pad={0}><Item icon="help-circle" label="How Sauda works" onPress={() => router.push('/how-it-works')} /></Card>
+        <Card pad={0}>
+        <Item icon="help-circle" label="How Sauda works" onPress={() => router.push('/how-it-works')} />
+        <Divider />
+        <Item icon="document-text" label="Terms of use" onPress={() => router.push('/terms')} />
+        <Divider />
+        <Item icon="shield-checkmark" label="Privacy policy" onPress={() => router.push('/privacy')} />
+        </Card>
         <AppearanceCard pref={pref} setPref={setPref} />
       </Screen>
     );
@@ -59,6 +78,10 @@ export default function Account() {
         <Item icon="lock-closed" label="Phone number: private until a deal" />
         <Divider />
         <Item icon="help-circle" label="How Sauda works" onPress={() => router.push('/how-it-works')} />
+        <Divider />
+        <Item icon="document-text" label="Terms of use" onPress={() => router.push('/terms')} />
+        <Divider />
+        <Item icon="shield-checkmark" label="Privacy policy" onPress={() => router.push('/privacy')} />
       </Card>
     </>
   );
@@ -72,7 +95,7 @@ export default function Account() {
             <Txt v="h2">{me?.name || 'Add your name'}</Txt>
             <Txt v="small" muted>{me?.city} · member since {me ? memberSince(me.created_at) : ''}</Txt>
           </View>
-          <Button size="sm" kind="ghost" title="Edit" icon="create-outline" onPress={() => { setName(me?.name ?? ''); setCity(me?.city ?? ''); setEdit(true); }} />
+          <Button size="sm" kind="ghost" title="Edit" icon="create-outline" onPress={openEdit} />
         </Row>
         {me ? <TrustLine p={me} /> : null}
         <Row gap={10}>
@@ -93,6 +116,7 @@ export default function Account() {
       {groups}
       <AppearanceCard pref={pref} setPref={setPref} />
       <Button kind="danger" title="Log out" icon="log-out-outline" onPress={() => backend.signOut()} />
+      <Button kind="ghost" title="Delete my account" icon="trash-outline" loading={busy} onPress={removeAccount} />
       {backend.mode === 'demo' ? (
         <Button kind="ghost" title="Reset demo data" icon="refresh" onPress={async () => {
           if (await confirmAsk('Reset demo?', 'All demo ads, offers and chats go back to the start.')) { await resetDemo(); toast('Demo reset'); }
@@ -101,15 +125,20 @@ export default function Account() {
 
       <Sheet visible={edit} onClose={() => setEdit(false)} title="Edit profile">
         <Input label="Your name" value={name} onChangeText={setName} placeholder="e.g. Ali Khan" maxLength={60} />
+        <Input label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="03XX XXXXXXX"
+          hint="Private until a deal is agreed." error={phone.length > 9 && !e164 ? 'Enter a valid Pakistani mobile number' : null} />
         <Txt v="smallStrong">City</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {CITIES.map(ct => <Chip key={ct} label={ct} on={city === ct} onPress={() => setCity(ct)} />)}
         </View>
-        <Button title="Save" disabled={!name.trim()} onPress={async () => {
-          await backend.updateMyProfile({ name: name.trim(), city });
-          await reloadMe();
-          setEdit(false);
-          toast('Profile saved');
+        <Button title="Save" disabled={!name.trim() || !e164} onPress={async () => {
+          try {
+            await backend.setMyPhone(e164!);
+            await backend.updateMyProfile({ name: name.trim(), city });
+            await reloadMe();
+            setEdit(false);
+            toast('Profile saved');
+          } catch (e: any) { toast(e.message); }
         }} />
       </Sheet>
     </Screen>

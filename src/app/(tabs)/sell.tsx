@@ -35,7 +35,7 @@ export default function Sell() {
   if (!session) {
     return (
       <Screen header={<TopBar title="Sell something" back={false} />}>
-        <Empty icon="add-circle" title="Post your ad for free" text="Log in with your phone number to post. Your number stays private until you agree on a deal."
+        <Empty icon="add-circle" title="Post your ad for free" text="Log in with your email to post. Your number stays private until you agree on a deal."
           action={<Button title="Log in to sell" onPress={() => router.push('/login')} style={{ marginTop: 8 }} />} />
       </Screen>
     );

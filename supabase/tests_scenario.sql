@@ -1,40 +1,77 @@
-\set ON_ERROR_STOP 0
-grant all on all tables in schema public to authenticated; grant select on all tables in schema public to anon;
-insert into auth.users values ('00000000-0000-0000-0000-00000000000a','923001111111'),('00000000-0000-0000-0000-00000000000b','923002222222'),('00000000-0000-0000-0000-00000000000c','923003333333');
-select id, phone_verified from profiles order by id;
+-- Rule checks. Every line prints ok or FAIL. Run on a local Postgres with stub auth/storage schemas, never on the live project.
+\set QUIET 1
+\pset format unaligned
+\pset tuples_only on
+create function public.t_err(q text, want text) returns text language plpgsql as $$
+begin execute q; return 'FAIL (no error): ' || q;
+exception when others then return case when sqlerrm ilike '%'||want||'%' then 'ok   ' else 'FAIL ' end || sqlerrm; end $$;
+create function public.t_is(a text, b text, n text) returns text language sql as $$ select case when a is not distinct from b then 'ok   ' else 'FAIL got '||coalesce(a,'null')||' ' end || n $$;
+\set a '00000000-0000-0000-0000-00000000000a'
+\set b '00000000-0000-0000-0000-00000000000b'
+\set c '00000000-0000-0000-0000-00000000000c'
+insert into auth.users(id,email) values (:'a','a@x.pk'),(:'b','b@x.pk'),(:'c','c@x.pk');
 set role authenticated;
-set test.uid = '00000000-0000-0000-0000-00000000000a';
-update profiles set name='Seller A', deals_completed=99, cnic_verified=true where id=auth.uid();
-select name, deals_completed, cnic_verified from profiles where id=auth.uid();
-select * from private_contacts; -- expect 0 rows (no policy)
-insert into listings (title, category, price, city) values ('Honda CD 70 2023', 'bikes', 150000, 'Lahore') returning id \gset
-set test.uid = '00000000-0000-0000-0000-00000000000b';
-select amount from make_offer(:'id', 50000, 12); -- too low -> error
-select status from make_offer(:'id', 135000, 12);
-select status from make_offer(:'id', 136000, 12); -- dup open -> error
-select count(*) as b_sees_offers from offers;
-set test.uid = '00000000-0000-0000-0000-00000000000c';
-select count(*) as c_sees_raw_offers from offers; -- 0
-select buyer_label, amount, is_mine from public_offer_board(:'id');
-select reveal_phone((select id from deals limit 1)); -- no deal
-set test.uid = '00000000-0000-0000-0000-00000000000a';
-select respond_offer((select id from offers limit 1), 'counter', 145000) is null as countered;
-set test.uid = '00000000-0000-0000-0000-00000000000b';
-select price, status from respond_offer((select id from offers limit 1), 'accept_counter');
-select d.id as deal from deals d \gset
-select reveal_phone(:'deal') as b_sees;
-set test.uid = '00000000-0000-0000-0000-00000000000c';
-select reveal_phone(:'deal'); -- not your deal
-select count(*) c_reveal_log from phone_reveals;
-set test.uid = '00000000-0000-0000-0000-00000000000b';
-select leave_review(:'deal', 5, 'x'); -- not completed -> error
+set test.uid = :'a';
+select t_err($$insert into listings(title,category,price,city) values('Honda CD 70 2023','bikes',150000,'Lahore')$$,'mobile number');
+select t_err($$select set_my_phone('12345')$$,'valid Pakistani');
+select set_my_phone('+923001111111');
+select t_is(my_phone(),'+923001111111','own phone readable');
+select t_err($$select * from private_contacts$$,'permission denied');
+update profiles set name='Seller A' where id=auth.uid();
+select t_err($$update profiles set cnic_verified=true where id=auth.uid()$$,'permission denied');
+select t_err($$insert into listings(title,category,price,city,featured_until) values('Honda CD 70','bikes',150000,'Lahore',now())$$,'permission denied');
+select t_err($$insert into listings(title,description,category,price,city) values('Honda CD 70','call 0300 1234567','bikes',150000,'Lahore')$$,'remove the phone');
+insert into listings(title,category,price,city) values('Honda CD 70 2023','bikes',150000,'Lahore') returning id \gset
+insert into listings(title,category,price,city) values('Sofa set five seater','furniture',50000,'Lahore');
+set test.uid = :'b';
+select t_err(format('select make_offer(%L,135000,12)',:'id'),'mobile number');
+select set_my_phone('+923002222222');
+select t_err(format('select make_offer(%L,50000,12)',:'id'),'at least 40');
+select t_is((make_offer(:'id',135000,12)).status::text,'pending','offer made');
+select t_err(format('select make_offer(%L,136000,12)',:'id'),'already have an open offer');
+select id as conv from open_conversation(:'id') \gset
+insert into messages(conversation_id,body) values(:'conv','Is it available?');
+select t_err(format($$insert into messages(conversation_id,body) values(%L,'my no 03001234567')$$,:'conv'),'only after a deal');
+select t_err(format($$insert into messages(conversation_id,body,sender_id) values(%L,'x',%L)$$,:'conv',:'a'),'permission denied');
+select id as offer from offers \gset
+set test.uid = :'c';
+select t_is(count(*)::text,'0','stranger sees no raw offers') from offers;
+select t_is(count(*)::text,'0','stranger sees no messages') from messages;
+select t_is(buyer_label,'Buyer 1','board is masked') from public_offer_board(:'id');
+update listings set price=1 where id=:'id';
+select t_is((select price::text from listings where id=:'id'),'150000','stranger cannot edit ad');
+set test.uid = :'a';
+select t_is((respond_offer(:'offer','counter',145000)).id::text,null,'countered');
+begin; select t_is((respond_offer(:'offer','accept')).price::text,'135000','seller accept uses the buyer''s own amount'); rollback;
+set test.uid = :'b';
+select id as deal from respond_offer(:'offer','accept_counter') \gset
+select t_is((select price::text from deals),'145000','deal at counter price');
+select t_is(reveal_phone(:'deal'),'+923001111111','buyer sees seller phone');
+select t_err('select delete_my_account()','deal in progress');
+set test.uid = :'c';
+select t_err(format('select reveal_phone(%L)',:'deal'),'Not your deal');
+set test.uid = :'b';
+select t_err(format('select leave_review(%L,5)',:'deal'),'only after');
 select confirm_deal(:'deal');
-set test.uid = '00000000-0000-0000-0000-00000000000a';
+set test.uid = :'a';
 select confirm_deal(:'deal');
-select status from deals;
-select leave_review(:'deal', 4, 'good buyer');
-select leave_review(:'deal', 4, 'again'); -- dup
-select name, deals_completed, rating_avg, rating_count from profiles order by id;
-select status from listings;
-update listings set status='active'; -- sold -> active blocked
-select count(*) phone_reveals_seen_by_a from phone_reveals;
+select leave_review(:'deal',4,'good buyer');
+select t_is((select status::text from listings where id=:'id'),'sold','ad sold');
+select t_err($$update listings set status='active' where status='sold'$$,'cannot change');
+select t_err($$delete from listings$$,'permission denied');
+select delete_my_account();
+reset role;
+select t_is((select name||'|'||city from profiles where id=:'a'),'Deleted user|','profile wiped');
+select t_is((select count(*)::text from auth.users where id=:'a'),'0','login removed');
+select t_is((select count(*)::text from private_contacts where user_id=:'a'),'0','phone removed');
+select t_is((select string_agg(title,',') from listings where seller_id=:'a'),'Removed ad','ads removed, deal ad blanked');
+select t_is((select count(*)::text from deals),'1','deal history kept');
+select t_is((select text from reviews),'','review text removed');
+select t_is((select count(*)::text from messages),'0','chats removed');
+set role authenticated;
+select t_err($$insert into listings(title,category,price,city) values('Ghost ad here','bikes',1000,'Lahore')$$,'mobile number');
+set role anon; set test.uid='';
+select t_is((select count(*)::text from listings),'1','anon can browse');
+select t_err('select * from offers','permission denied');
+select t_err('select delete_my_account()','permission denied');
+select t_err('select expire_offers()','permission denied');

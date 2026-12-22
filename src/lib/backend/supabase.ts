@@ -23,9 +23,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   });
 
   let cachedUid: string | null = null;
-  const toSession = (s: { user: { id: string; phone?: string } } | null): Session | null => {
+  const toSession = (s: { user: { id: string; email?: string } } | null): Session | null => {
     cachedUid = s?.user.id ?? null;
-    return s ? { userId: s.user.id, phone: s.user.phone ?? '' } : null;
+    return s ? { userId: s.user.id, email: s.user.email ?? '' } : null;
   };
   const uid = () => {
     if (!cachedUid) throw new Error('Please log in first.');
@@ -59,12 +59,12 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { data } = await sb.auth.getSession();
       return toSession(data.session);
     },
-    async sendOtp(phone) {
-      const { error } = await sb.auth.signInWithOtp({ phone });
+    async sendOtp(email) {
+      const { error } = await sb.auth.signInWithOtp({ email });
       fail(error);
     },
-    async verifyOtp(phone, token) {
-      const { data, error } = await sb.auth.verifyOtp({ phone, token, type: 'sms' });
+    async verifyOtp(email, token) {
+      const { data, error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
       fail(error);
       return toSession(data.session)!;
     },
@@ -75,6 +75,34 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange((_e, s) => cb(toSession(s)));
       return () => data.subscription.unsubscribe();
+    },
+
+    async getMyPhone() {
+      const { data, error } = await sb.rpc('my_phone');
+      fail(error);
+      return (data as string) ?? null;
+    },
+    async setMyPhone(phone) {
+      const { error } = await sb.rpc('set_my_phone', { p_phone: phone });
+      fail(error);
+    },
+    async deleteAccount() {
+      const me = uid();
+      const { data: open, error: e1 } = await sb.from('deals').select('id').eq('status', 'agreed').limit(1);
+      fail(e1);
+      if (open?.length) throw new Error('You have a deal in progress. Complete or cancel it first.');
+      for (;;) {
+        const { data: files, error: e2 } = await sb.storage.from('listing-photos').list(me, { limit: 100 });
+        fail(e2);
+        if (!files?.length) break;
+        const { data: gone, error: e3 } = await sb.storage.from('listing-photos').remove(files.map(f => `${me}/${f.name}`));
+        fail(e3);
+        if (!gone?.length) throw new Error('Could not remove your photos. Please try again.');
+      }
+      const { error } = await sb.rpc('delete_my_account');
+      fail(error);
+      await sb.auth.signOut({ scope: 'local' });
+      cachedUid = null;
     },
 
     async getProfile(id) {
