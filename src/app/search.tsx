@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useLoad } from '@/lib/app-state';
+import { errorText, useLoad } from '@/lib/app-state';
 import { CATEGORIES, CITIES, CONDITIONS } from '@/lib/catalog';
-import type { Category, Condition, ListingFilters } from '@/lib/types';
+import { PAGE_SIZE, type Category, type Condition, type Listing, type ListingFilters } from '@/lib/types';
 import { ListingGrid } from '@/components/listing';
-import { Button, Chip, Empty, Icon, Input, Loading, Row, Screen, Sheet, TopBar, Txt } from '@/components/ui';
+import { Button, Chip, Empty, Icon, Input, LoadError, Loading, Row, Screen, Sheet, TopBar, Txt, toast } from '@/components/ui';
 
 const SORTS: { id: NonNullable<ListingFilters['sort']>; label: string }[] = [
   { id: 'newest', label: 'Newest' },
@@ -31,7 +31,26 @@ export default function Search() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const { data, loading } = useLoad(() => backend.listListings({ ...f, q: debounced }), [JSON.stringify(f), debounced]);
+  const key = JSON.stringify(f) + debounced;
+  const { data: first, loading, error, reload } = useLoad(() => backend.listListings({ ...f, q: debounced }), [key]);
+  const [more, setMore] = useState<Listing[]>([]);
+  const [end, setEnd] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  useEffect(() => { setMore([]); setEnd(false); }, [key]);
+  const firstIds = new Set((first ?? []).map(l => l.id));
+  const data = first ? [...first, ...more.filter(l => !firstIds.has(l.id))] : undefined;
+  const canMore = !!first && first.length >= PAGE_SIZE && !end && f.sort !== 'most_offers';
+  async function loadMore() {
+    setBusy(true);
+    try {
+      const next = await backend.listListings({ ...f, q: debounced, offset: (first?.length ?? 0) + more.length });
+      if (keyRef.current !== key) return; // filters changed meanwhile
+      setMore(m => { const seen = new Set(m.map(x => x.id)); return [...m, ...next.filter(x => !seen.has(x.id))]; });
+      if (next.length < PAGE_SIZE) setEnd(true);
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  }
   const activeCount = [f.city, f.condition, f.minPrice, f.maxPrice].filter(x => x != null).length;
 
   return (
@@ -48,7 +67,7 @@ export default function Search() {
       </ScrollView>
 
       <Row style={{ justifyContent: 'space-between' }}>
-        <Txt v="small" muted>{data ? `${data.length} ad${data.length === 1 ? '' : 's'}` : ' '}</Txt>
+        <Txt v="small" muted>{data ? `${data.length}${canMore ? '+' : ''} ad${data.length === 1 ? '' : 's'}` : ' '}</Txt>
         <Pressable onPress={() => {
           const i = SORTS.findIndex(s => s.id === f.sort);
           setF({ ...f, sort: SORTS[(i + 1) % SORTS.length].id });
@@ -57,7 +76,12 @@ export default function Search() {
         </Pressable>
       </Row>
 
-      {loading && !data ? <Loading /> : data?.length ? <ListingGrid items={data} /> : (
+      {loading && !data ? <Loading /> : error && !data ? <LoadError text={error} onRetry={reload} /> : data?.length ? (
+        <>
+          <ListingGrid items={data} />
+          {canMore ? <Button kind="ghost" title="Load more" loading={busy} onPress={loadMore} /> : null}
+        </>
+      ) : (
         <Empty icon="search" title="Nothing found" text="Try another word, or remove some filters." />
       )}
 

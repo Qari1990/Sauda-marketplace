@@ -7,13 +7,13 @@ import { backend } from '@/lib/backend';
 import { useApp, useLoad } from '@/lib/app-state';
 import { ago, rs } from '@/lib/format';
 import { ListingPhoto, TrustLine } from '@/components/listing';
-import { Avatar, Button, Card, Divider, Empty, ErrorBox, Icon, Input, Loading, Pill, Row, Screen, Stars, TopBar, Txt, confirmAsk, toast } from '@/components/ui';
+import { Avatar, Button, Card, Divider, Empty, ErrorBox, Icon, Input, LoadError, Loading, Pill, Row, Screen, Stars, TopBar, Txt, confirmAsk, toast } from '@/components/ui';
 
 export default function DealScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const { session, refresh, reloadMe } = useApp();
-  const { data: d, loading, reload } = useLoad(() => backend.getDeal(id), [id, session?.userId]);
+  const { data: d, loading, error, reload } = useLoad(() => backend.getDeal(id), [id, session?.userId]);
   const { data: log, reload: reloadLog } = useLoad(() => backend.getRevealLog(id), [id]);
   const [phone, setPhone] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -22,6 +22,7 @@ export default function DealScreen() {
   const [err, setErr] = useState<string | null>(null);
 
   if (loading && !d) return <Screen header={<TopBar title="Deal" />}><Loading /></Screen>;
+  if (!d && error) return <Screen header={<TopBar title="Deal" />}><LoadError text={error} onRetry={reload} /></Screen>;
   if (!d) return <Screen header={<TopBar title="Deal" />}><Empty icon="lock-closed" title="Deal not found" text="Only the buyer and seller can open a deal." /></Screen>;
 
   const iAmSeller = d.seller_id === session?.userId;

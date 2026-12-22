@@ -5,7 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useApp, useLoad } from '@/lib/app-state';
+import { errorText, useApp, useLoad } from '@/lib/app-state';
+import { preparePhoto } from '@/lib/photo';
 import { CATEGORIES, CITIES, CONDITIONS } from '@/lib/catalog';
 import type { Category, Condition } from '@/lib/types';
 import { PriceCheck } from '@/components/offers';
@@ -25,6 +26,7 @@ export default function Sell() {
   const [desc, setDesc] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const n = Number(price.replace(/\D/g, '')) || 0;
   const { data: insight } = useLoad(
@@ -42,13 +44,23 @@ export default function Sell() {
   }
 
   async function pick() {
+    if (picking) return;
+    try {
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_PHOTOS - photos.length,
-      quality: 0.6, base64: backend.mode === 'demo',
+      quality: 1,
     });
     if (res.canceled) return;
-    const uris = res.assets.map(a => (backend.mode === 'demo' && a.base64 ? `data:${a.mimeType ?? 'image/jpeg'};base64,${a.base64}` : a.uri));
-    setPhotos(p => [...p, ...uris].slice(0, MAX_PHOTOS));
+    setPicking(true);
+    let bad = 0;
+    for (const a of res.assets) {
+      try {
+        const uri = await preparePhoto(a.uri, backend.mode === 'demo');
+        setPhotos(p => [...p, uri].slice(0, MAX_PHOTOS));
+      } catch { bad++; }
+    }
+    if (bad) setErr(`${bad} photo${bad > 1 ? 's' : ''} could not be read. Please use JPG or PNG.`);
+    } catch (e) { setErr(errorText(e)); } finally { setPicking(false); }
   }
 
   async function submit() {
@@ -56,6 +68,7 @@ export default function Sell() {
     if (title.trim().length < 5) return setErr('Write a clear title (at least 5 letters).');
     if (!category) return setErr('Choose a category.');
     if (!n) return setErr('Enter your asking price.');
+    if (n > 10_000_000_000) return setErr('That price is too high. Please check it.');
     setBusy(true);
     try {
       const l = await backend.createListing({ title: title.trim(), description: desc.trim(), category, condition, price: n, city, area: area.trim(), photos });
@@ -64,7 +77,7 @@ export default function Sell() {
       refresh();
       router.push(`/listing/${l.id}`);
     } catch (e: any) {
-      setErr(e.message);
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -78,7 +91,7 @@ export default function Sell() {
           {photos.length < MAX_PHOTOS ? (
             <Pressable onPress={pick} style={{ width: 96, height: 96, borderRadius: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: c.brand, backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
               <Icon name="camera" size={26} color={c.brand} />
-              <Txt v="tiny" color={c.brand}>Add photos</Txt>
+              <Txt v="tiny" color={c.brand}>{picking ? 'Preparing...' : 'Add photos'}</Txt>
             </Pressable>
           ) : null}
           {photos.map((p, i) => (
@@ -129,7 +142,7 @@ export default function Sell() {
         <Txt v="small" color={c.brand} style={{ flex: 1 }}>Your phone number is never shown on the ad. It is shared only with the buyer whose offer you accept.</Txt>
       </Row>
       {err ? <ErrorBox text={err} /> : null}
-      <Button title="Post ad" icon="rocket" size="lg" loading={busy} onPress={submit} />
+      <Button title={busy ? 'Posting...' : 'Post ad'} icon="rocket" size="lg" loading={busy} disabled={picking} onPress={submit} />
     </Screen>
   );
 }

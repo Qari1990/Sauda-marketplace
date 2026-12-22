@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useApp } from '@/lib/app-state';
+import { errorText, useApp } from '@/lib/app-state';
 import { effectiveStatus, OFFER_HOURS, validateOffer } from '@/lib/rules';
 import { rs, rsShort } from '@/lib/format';
 import type { Deal, Listing, OfferStatus, PriceInsight } from '@/lib/types';
@@ -43,7 +43,7 @@ export function MakeOfferSheet({ listing, visible, onClose, onDone }: { listing:
       onDone();
       onClose();
     } catch (x: any) {
-      setErr(x.message);
+      setErr(errorText(x));
     } finally {
       setBusy(false);
     }
@@ -105,7 +105,7 @@ export function CounterSheet({ offerId, amount, asking, visible, onClose, onDone
           await backend.respondOffer(offerId, 'counter', n);
           toast('Counter sent');
           onDone(); onClose();
-        } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+        } catch (e: any) { setErr(errorText(e)); } finally { setBusy(false); }
       }} />
     </Sheet>
   );
@@ -160,7 +160,7 @@ export function useOfferActions(onChange: () => void) {
       if (d) goToDeal(d);
       onChange();
     } catch (e: any) {
-      toast(e.message);
+      toast(errorText(e));
     } finally {
       setBusy(null);
     }

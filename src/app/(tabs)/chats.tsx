@@ -6,12 +6,12 @@ import { backend } from '@/lib/backend';
 import { useApp, useLoad } from '@/lib/app-state';
 import { ago } from '@/lib/format';
 import { ListingPhoto } from '@/components/listing';
-import { Avatar, Button, Divider, Empty, Loading, Row, Screen, TopBar, Txt } from '@/components/ui';
+import { Avatar, Button, Divider, Empty, LoadError, Loading, Row, Screen, TopBar, Txt } from '@/components/ui';
 
 export default function Chats() {
   const { c } = useTheme();
   const { session } = useApp();
-  const { data, loading } = useLoad(async () => (session ? backend.listConversations() : []), [session?.userId]);
+  const { data, loading, error, reload } = useLoad(async () => (session ? backend.listConversations() : []), [session?.userId]);
 
   if (!session) {
     return (
@@ -23,7 +23,7 @@ export default function Chats() {
   }
   return (
     <Screen header={<TopBar title="Chats" back={false} />} maxWidth={760}>
-      {loading && !data ? <Loading /> : !data?.length ? (
+      {loading && !data ? <Loading /> : error && !data ? <LoadError text={error} onRetry={reload} /> : !data?.length ? (
         <Empty icon="chatbubbles-outline" title="No chats yet" text="Open any ad and tap 'Chat with seller' to ask a question." />
       ) : (
         <View style={{ backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
@@ -38,11 +38,14 @@ export default function Chats() {
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Row style={{ justifyContent: 'space-between' }}>
-                      <Txt v="smallStrong">{cv.other?.name || 'Sauda user'}</Txt>
+                      <Row gap={6}>
+                        <Txt v="smallStrong">{cv.other?.name || 'Sauda user'}</Txt>
+                        {cv.unread ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot }} /> : null}
+                      </Row>
                       <Txt v="tiny" muted>{ago(cv.last_at)}</Txt>
                     </Row>
                     <Txt v="tiny" color={c.brand} numberOfLines={1}>{cv.listing?.title}</Txt>
-                    <Txt v="small" muted numberOfLines={1}>{cv.last_message ?? 'Say salam 👋'}</Txt>
+                    <Txt v={cv.unread ? 'smallStrong' : 'small'} muted={!cv.unread} numberOfLines={1}>{cv.last_message ?? 'Say salam 👋'}</Txt>
                   </View>
                 </Row>
               </Pressable>

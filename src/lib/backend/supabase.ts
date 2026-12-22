@@ -4,10 +4,15 @@ import { Platform } from 'react-native';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, Session } from './types';
 import type { Conversation, Deal, Listing, Message, Offer, Profile, PublicOffer } from '../types';
+import { PAGE_SIZE } from '../types';
 import { computeInsight } from '../rules';
 
 function fail(error: { message: string } | null): asserts error is null {
-  if (error) throw new Error(error.message.replace(/^.*?:\s*/, ''));
+  if (!error) return;
+  const code = (error as any).code as string | undefined;
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') throw new Error('Too many tries. Please wait a minute and try again.');
+  if (code === 'otp_expired') throw new Error('That code is wrong or has expired. Please check it or ask for a new one.');
+  throw new Error(error.message.replace(/^TypeError:\s*/, ''));
 }
 
 const LISTING_SELECT = '*, seller:profiles!listings_seller_id_fkey(*)';
@@ -44,8 +49,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     if (/^https?:\/\//.test(uri)) return uri;
     const res = await fetch(uri);
     const blob = await res.arrayBuffer();
-    const path = `${uid()}/${Date.now()}_${i}.jpg`;
-    const { error } = await sb.storage.from('listing-photos').upload(path, blob, { contentType: 'image/jpeg' });
+    const path = `${uid()}/${Date.now()}_${i}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const { error } = await sb.storage.from('listing-photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
     fail(error);
     return sb.storage.from('listing-photos').getPublicUrl(path).data.publicUrl;
   }
@@ -73,7 +78,11 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       cachedUid = null;
     },
     onAuthChange(cb) {
-      const { data } = sb.auth.onAuthStateChange((_e, s) => cb(toSession(s)));
+      const { data } = sb.auth.onAuthStateChange((_e, s) => {
+        const next = toSession(s);
+        // Calling Supabase inside this callback can lock up its session handling, so step out of it first.
+        setTimeout(() => cb(next), 0);
+      });
       return () => data.subscription.unsubscribe();
     },
 
@@ -124,7 +133,18 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
 
     async listListings(f) {
-      let q = sb.from('listings').select(LISTING_SELECT).limit(60);
+      let q = sb.from('listings').select(LISTING_SELECT);
+      const limit = f.limit ?? PAGE_SIZE;
+      let rank: string[] | null = null;
+      if (f.sort === 'most_offers') {
+        const { data: top, error: e } = await sb.rpc('top_offer_listings', { p_limit: 60 });
+        fail(e);
+        rank = (top ?? []).map((r: any) => r.listing_id as string);
+        if (!rank!.length || f.offset) return [];
+        q = q.in('id', rank!);
+      } else {
+        q = q.range(f.offset ?? 0, (f.offset ?? 0) + limit - 1);
+      }
       if (!f.includeInactive) q = q.in('status', ['active', 'reserved']);
       if (f.sellerId) q = q.eq('seller_id', f.sellerId);
       if (f.category) q = q.eq('category', f.category);
@@ -139,6 +159,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (f.sort === 'price_asc') q = q.order('price', { ascending: true });
       else if (f.sort === 'price_desc') q = q.order('price', { ascending: false });
       else q = q.order('featured_until', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
+      q = q.order('id');
       const { data, error } = await q;
       fail(error);
       let out = await withSummaries((data ?? []) as Listing[]);
@@ -147,7 +168,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         const ft = (l: Listing) => (l.featured_until && l.featured_until > nowIso ? 1 : 0);
         out = out.sort((a, b) => ft(b) - ft(a) || b.created_at.localeCompare(a.created_at));
       }
-      if (f.sort === 'most_offers') out = out.sort((a, b) => (b.offer_count ?? 0) - (a.offer_count ?? 0));
+      if (rank) out = out.sort((a, b) => rank!.indexOf(a.id) - rank!.indexOf(b.id));
       return out;
     },
     async getListing(id) {
@@ -158,8 +179,17 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async createListing(nl) {
       const photos = await Promise.all(nl.photos.map(uploadPhoto));
       const { data, error } = await sb.from('listings').insert({ ...nl, photos }).select(LISTING_SELECT).single();
+      if (error && photos.length) {
+        // don't leave orphan photos behind
+        const paths = photos.map(p => decodeURIComponent(p.split('/listing-photos/')[1] ?? '')).filter(Boolean);
+        await sb.storage.from('listing-photos').remove(paths).catch(() => {});
+      }
       fail(error);
       return data as Listing;
+    },
+    async updateListing(id, patch) {
+      const { error } = await sb.from('listings').update(patch).eq('id', id);
+      fail(error);
     },
     async updateListingStatus(id, status) {
       const { error } = await sb.from('listings').update({ status }).eq('id', id);
@@ -176,6 +206,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async reportListing(id, reason) {
       const { error } = await sb.from('reports').insert({ listing_id: id, reason });
+      if ((error as any)?.code === '23505') throw new Error('You already reported this ad. Thank you.');
       fail(error);
     },
 
@@ -183,6 +214,18 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { data, error } = await sb.rpc('live_offer_feed', { p_limit: limit });
       fail(error);
       return (data ?? []) as any;
+    },
+
+    async stats() {
+      const { data, error } = await sb.rpc('marketplace_stats').single();
+      fail(error);
+      return data as any;
+    },
+    async badges() {
+      if (!cachedUid) return { offers: 0, chats: 0 };
+      const { data, error } = await sb.rpc('my_badges').single();
+      fail(error);
+      return data as any;
     },
 
     async listSaved() {
@@ -293,7 +336,12 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .select('*, listing:listings(*), buyer:profiles!conversations_buyer_id_fkey(*), seller:profiles!conversations_seller_id_fkey(*)')
         .or(`buyer_id.eq.${me},seller_id.eq.${me}`).order('last_at', { ascending: false });
       fail(error);
-      return (data ?? []).map((c: any) => ({ ...c, other: c.buyer_id === me ? c.seller : c.buyer }));
+      return (data ?? [])
+        .filter((c: any) => c.last_message || c.buyer_id === me)
+        .map((c: any) => ({
+          ...c, other: c.buyer_id === me ? c.seller : c.buyer,
+          unread: c.last_sender !== me && !!c.last_message && new Date(c.last_at) > new Date((c.buyer_id === me ? c.buyer_read_at : c.seller_read_at) ?? 0),
+        }));
     },
     async getConversation(id) {
       const me = uid();
@@ -305,17 +353,21 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async listMessages(conversationId) {
       const { data, error } = await sb.from('messages').select('*').eq('conversation_id', conversationId)
-        .order('created_at', { ascending: true }).limit(500);
+        .order('created_at', { ascending: false }).limit(300);
       fail(error);
-      return (data ?? []) as Message[];
+      return ((data ?? []) as Message[]).reverse();
     },
     async sendMessage(conversationId, body) {
       const { data, error } = await sb.from('messages').insert({ conversation_id: conversationId, body: body.trim() }).select().single();
       fail(error);
       return data as Message;
     },
+    async markRead(conversationId) {
+      const { error } = await sb.rpc('mark_read', { p_conversation: conversationId });
+      fail(error);
+    },
     subscribeMessages(conversationId, cb) {
-      const ch = sb.channel(`chat:${conversationId}`)
+      const ch = sb.channel(`chat:${conversationId}:${Math.random().toString(36).slice(2)}`)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` },
           p => cb(p.new as Message))
         .subscribe();

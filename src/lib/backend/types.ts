@@ -1,6 +1,6 @@
 import type {
   Conversation, Deal, Listing, ListingFilters, Message, NewListing, Offer,
-  FeedItem, PhoneReveal, PriceInsight, Profile, PublicOffer, Review, Category,
+  Badges, FeedItem, MarketStats, PhoneReveal, PriceInsight, Profile, PublicOffer, Review, Category,
 } from '../types';
 
 export interface Session {
@@ -40,6 +40,7 @@ export interface Backend {
   listListings(f: ListingFilters): Promise<Listing[]>;
   getListing(id: string): Promise<Listing | null>;
   createListing(l: NewListing): Promise<Listing>;
+  updateListing(id: string, patch: Partial<Pick<NewListing, 'title' | 'description' | 'price' | 'area'>>): Promise<void>;
   updateListingStatus(id: string, status: Listing['status']): Promise<void>;
   recordView(id: string): Promise<void>;
   priceInsight(category: Category, title: string, excludeId?: string): Promise<PriceInsight | null>;
@@ -47,6 +48,10 @@ export interface Backend {
 
   /** latest offers across the marketplace, for the live ticker */
   liveFeed(limit?: number): Promise<FeedItem[]>;
+
+  stats(): Promise<MarketStats>;
+  /** things waiting for me: offers to answer, unread chats */
+  badges(): Promise<Badges>;
 
   // saved
   listSaved(): Promise<Listing[]>;
@@ -78,5 +83,6 @@ export interface Backend {
   getConversation(id: string): Promise<Conversation | null>;
   listMessages(conversationId: string): Promise<Message[]>;
   sendMessage(conversationId: string, body: string): Promise<Message>;
+  markRead(conversationId: string): Promise<void>;
   subscribeMessages(conversationId: string, cb: (m: Message) => void): () => void;
 }

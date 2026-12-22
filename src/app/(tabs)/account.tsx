@@ -72,7 +72,7 @@ export default function Account() {
       <Card pad={0}>
         <Item icon="eye-off" label="Show when I was last online" right={
           <Switch value={me?.show_last_seen ?? true} trackColor={{ true: c.brand, false: c.line }}
-            onValueChange={async v => { await backend.updateMyProfile({ show_last_seen: v }); reloadMe(); }} />
+            onValueChange={async v => { try { await backend.updateMyProfile({ show_last_seen: v }); } catch (e: any) { toast(e.message); } reloadMe(); }} />
         } />
         <Divider />
         <Item icon="lock-closed" label="Phone number: private until a deal" />
@@ -115,7 +115,7 @@ export default function Account() {
       </Card>
       {groups}
       <AppearanceCard pref={pref} setPref={setPref} />
-      <Button kind="danger" title="Log out" icon="log-out-outline" onPress={() => backend.signOut()} />
+      <Button kind="danger" title="Log out" icon="log-out-outline" onPress={() => { backend.signOut().catch(() => {}); }} />
       <Button kind="ghost" title="Delete my account" icon="trash-outline" loading={busy} onPress={removeAccount} />
       {backend.mode === 'demo' ? (
         <Button kind="ghost" title="Reset demo data" icon="refresh" onPress={async () => {

@@ -9,7 +9,7 @@ import { ago, rs, rsShort } from '@/lib/format';
 import type { Deal, Offer } from '@/lib/types';
 import { ListingPhoto } from '@/components/listing';
 import { CounterSheet, OfferCountdown, StatusPill, useOfferActions } from '@/components/offers';
-import { Button, Card, Empty, Icon, Loading, Pill, Row, Screen, Segmented, TopBar, Txt, confirmAsk } from '@/components/ui';
+import { Button, Card, Empty, Icon, LoadError, Loading, Pill, Row, Screen, Segmented, TopBar, Txt, confirmAsk } from '@/components/ui';
 
 type Tab = 'received' | 'sent' | 'deals';
 
@@ -40,9 +40,10 @@ export default function Offers() {
         { id: 'sent', label: 'Sent', count: openSent },
         { id: 'deals', label: 'Deals', count: activeDeals },
       ]} />
-      {tab === 'received' ? <OfferList data={recv.data} loading={recv.loading} role="seller" onChange={reloadAll} /> : null}
-      {tab === 'sent' ? <OfferList data={sent.data} loading={sent.loading} role="buyer" onChange={reloadAll} /> : null}
-      {tab === 'deals' ? <DealList data={deals.data} loading={deals.loading} /> : null}
+      {[recv, sent, deals].some(x => x.error && !x.data) ? <LoadError text={(recv.error ?? sent.error ?? deals.error)!} onRetry={reloadAll} /> : null}
+      {tab === 'received' && (recv.data || !recv.error) ? <OfferList data={recv.data} loading={recv.loading} role="seller" onChange={reloadAll} /> : null}
+      {tab === 'sent' && (sent.data || !sent.error) ? <OfferList data={sent.data} loading={sent.loading} role="buyer" onChange={reloadAll} /> : null}
+      {tab === 'deals' && (deals.data || !deals.error) ? <DealList data={deals.data} loading={deals.loading} /> : null}
     </Screen>
   );
 }
@@ -82,9 +83,9 @@ function OfferList({ data, loading, role, onChange }: { data?: Offer[]; loading:
             {o.message ? <Txt v="small" muted style={{ fontStyle: 'italic' }}>"{o.message}"</Txt> : null}
             {open && role === 'seller' ? (
               <Row gap={8}>
-                <Button size="sm" icon="checkmark" title={o.status === 'countered' ? `Accept ${rsShort(o.counter_amount ?? 0)}` : 'Accept'} style={{ flex: 1 }} loading={busy === `a${o.id}`}
+                <Button size="sm" icon="checkmark" title={`Accept ${rsShort(o.amount)}`} style={{ flex: 1 }} loading={busy === `a${o.id}`}
                   onPress={async () => {
-                    if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.status === 'countered' ? o.counter_amount : o.amount)}. Both numbers will be shared.`)) {
+                    if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.amount)}. Both numbers will be shared.`)) {
                       run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));
                     }
                   }} />

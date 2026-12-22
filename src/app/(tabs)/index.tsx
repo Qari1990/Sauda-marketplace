@@ -8,9 +8,9 @@ import { backend } from '@/lib/backend';
 import { useApp, useLoad } from '@/lib/app-state';
 import { CATEGORIES } from '@/lib/catalog';
 import { DealMeter, ListingGrid, ListingPhoto, LiveTicker } from '@/components/listing';
-import { Avatar, Icon, Loading, Row, Txt } from '@/components/ui';
+import { Avatar, Button, Empty, Icon, LoadError, Loading, Row, Txt } from '@/components/ui';
 import { rsShort, timeLeft } from '@/lib/format';
-import type { Listing } from '@/lib/types';
+import { PAGE_SIZE, type Listing } from '@/lib/types';
 
 function Section({ title, kicker, onMore, children }: { title: string; kicker?: string; onMore?: () => void; children: React.ReactNode }) {
   const { c } = useTheme();
@@ -72,15 +72,15 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { me, session } = useApp();
-  const { data, loading, reload } = useLoad(() => backend.listListings({ sort: 'newest' }));
+  const { data, loading, error, reload } = useLoad(() => backend.listListings({ sort: 'newest' }));
   const { data: feed } = useLoad(() => backend.liveFeed(16));
+  const { data: stats } = useLoad(() => backend.stats());
   const all = data ?? [];
   const now = Date.now();
   const closing = all.filter(l => l.next_expiry && new Date(l.next_expiry).getTime() - now < 24 * 3600_000 && l.status === 'active')
     .sort((a, b) => a.next_expiry!.localeCompare(b.next_expiry!));
   const nearDeal = all.filter(l => !closing.includes(l) && l.top_offer && l.top_offer / l.price >= 0.85 && l.status === 'active')
     .sort((a, b) => b.top_offer! / b.price - a.top_offer! / a.price);
-  const liveOffers = all.reduce((a, l) => a + (l.offer_count ?? 0), 0);
   const wide = width >= 760;
 
   return (
@@ -130,9 +130,9 @@ export default function Home() {
             </Pressable>
             <Row gap={8}>
               {[
-                [String(liveOffers), 'live offers', c.brand],
-                [String(closing.length), 'closing today', c.hot],
-                [String(all.length), 'active ads', c.ink],
+                [String(stats?.live_offers ?? '-'), 'live offers', c.brand],
+                [String(stats?.closing_today ?? '-'), 'closing today', c.hot],
+                [String(stats?.active_ads ?? '-'), 'active ads', c.ink],
               ].map(([n, label, col]) => (
                 <View key={label} style={{ flex: 1, backgroundColor: c.card, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 14 }}>
                   <Text style={{ fontFamily: display.heavy, fontSize: 24, color: col, letterSpacing: -0.5 }}>{n}</Text>
@@ -168,6 +168,11 @@ export default function Home() {
         </ScrollView>
 
         {loading && !data ? <Loading /> : null}
+        {error && !data ? <LoadError text={error} onRetry={reload} /> : null}
+        {data && !data.length ? (
+          <Empty icon="rocket" title="Be the first to sell" text="No ads yet. Post yours for free, it takes a minute."
+            action={<Button title="Post an ad" onPress={() => router.push('/sell')} style={{ marginTop: 8 }} />} />
+        ) : null}
 
         {closing.length ? (
           <Section kicker="HURRY" title="Offers closing soon" onMore={() => router.push('/search')}>
@@ -188,6 +193,7 @@ export default function Home() {
         {all.length ? (
           <Section kicker="NEW" title="Fresh on Sauda" onMore={() => router.push('/search')}>
             <ListingGrid items={all} />
+            {all.length >= PAGE_SIZE ? <Button kind="ghost" title="See all ads" icon="grid-outline" onPress={() => router.push('/search')} /> : null}
           </Section>
         ) : null}
       </View>

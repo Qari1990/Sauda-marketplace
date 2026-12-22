@@ -4,6 +4,7 @@ import type {
   Conversation, Deal, Listing, ListingFilters, Message, Offer, PhoneReveal, Profile, Review,
 } from '../types';
 import { seedListings, seedOffers, seedPhones, seedProfiles, seedReviews } from '../seed';
+import { PAGE_SIZE } from '../types';
 import { computeInsight, effectiveStatus, isOpen, maskedBuyerLabels, validateOffer } from '../rules';
 import { normalizePkPhone, prettyPhone } from '../format';
 
@@ -140,10 +141,14 @@ function ensureConvo(s: State, listingId: string, buyerId: string): Conversation
   }
   return c;
 }
+function isUnread(c: Conversation, me: string) {
+  return (c.buyer_id === me || c.seller_id === me) && c.last_sender !== me && !!c.last_message && new Date(c.last_at) > new Date((c.buyer_id === me ? c.buyer_read_at : c.seller_read_at) ?? 0);
+}
 function pushMessage(s: State, c: Conversation, sender: string, body: string) {
   const m: Message = { id: id('m'), conversation_id: c.id, sender_id: sender, body, created_at: nowIso() };
   s.messages.push(m);
   c.last_message = body;
+  c.last_sender = sender;
   c.last_at = m.created_at;
   msgListeners.get(c.id)?.forEach(cb => cb(m));
   return m;
@@ -247,7 +252,8 @@ export function createDemoBackend(): Backend {
           default: return featured(b) - featured(a) || b.created_at.localeCompare(a.created_at);
         }
       });
-      return out;
+      const from = f.offset ?? 0;
+      return out.slice(from, from + (f.limit ?? PAGE_SIZE));
     },
     async getListing(lid) {
       const s = await load();
@@ -277,6 +283,14 @@ export function createDemoBackend(): Backend {
       });
       return withSummary(s, l);
     },
+    async updateListing(lid, patch) {
+      const s = await load();
+      const l = s.listings.find(x => x.id === lid);
+      if (!l || l.seller_id !== me(s)) throw new Error('Only the seller can change this ad.');
+      if (l.status === 'reserved' || l.status === 'sold') throw new Error('This ad has a deal, so it can no longer be edited.');
+      Object.assign(l, patch);
+      await save();
+    },
     async updateListingStatus(lid, status) {
       const s = await load();
       const l = s.listings.find(x => x.id === lid);
@@ -305,6 +319,25 @@ export function createDemoBackend(): Backend {
         const l = s.listings.find(x => x.id === o.listing_id)!;
         return { id: o.id, listing_id: l.id, title: l.title, category: l.category, amount: o.amount, asking: l.price, created_at: o.created_at };
       });
+    },
+
+    async stats() {
+      const s = await load();
+      const act = s.listings.filter(l => l.status === 'active');
+      const open = s.offers.filter(o => isOpen(o) && act.some(l => l.id === o.listing_id));
+      const soon = open.filter(o => new Date(o.expires_at).getTime() < Date.now() + 24 * 3600_000);
+      return { active_ads: act.length, live_offers: open.length, closing_today: new Set(soon.map(o => o.listing_id)).size };
+    },
+    async badges() {
+      const s = await load();
+      const uid = s.session?.userId;
+      if (!uid) return { offers: 0, chats: 0 };
+      const on = (id: string) => s.listings.some(l => l.id === id && l.status === 'active');
+      return {
+        offers: s.offers.filter(o => isOpen(o) && on(o.listing_id)
+          && ((o.seller_id === uid && o.status === 'pending') || (o.buyer_id === uid && o.status === 'countered'))).length,
+        chats: s.convos.filter(c => isUnread(c, uid)).length,
+      };
     },
 
     async listSaved() {
@@ -544,7 +577,7 @@ export function createDemoBackend(): Backend {
       const uid = me(s);
       return s.convos.filter(c => c.buyer_id === uid || c.seller_id === uid)
         .map(c => ({
-          ...c, listing: s.listings.find(l => l.id === c.listing_id),
+          ...c, listing: s.listings.find(l => l.id === c.listing_id), unread: isUnread(c, uid),
           other: profile(s, c.buyer_id === uid ? c.seller_id : c.buyer_id),
         }))
         .sort((a, b) => b.last_at.localeCompare(a.last_at));
@@ -576,6 +609,14 @@ export function createDemoBackend(): Backend {
         });
       }
       return m;
+    },
+    async markRead(cid) {
+      const s = await load();
+      const uid = me(s);
+      const c = s.convos.find(x => x.id === cid);
+      if (!c || !isUnread(c, uid)) return;
+      if (c.buyer_id === uid) c.buyer_read_at = nowIso(); else c.seller_read_at = nowIso();
+      await save();
     },
     subscribeMessages(cid, cb) {
       if (!msgListeners.has(cid)) msgListeners.set(cid, new Set());

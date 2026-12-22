@@ -1,3 +1,5 @@
+export const SITE_URL = 'https://sauda-marketplace.onrender.com';
+
 export function rs(n: number | null | undefined) {
   if (n == null) return '-';
   return 'Rs ' + Math.round(n).toLocaleString('en-PK');

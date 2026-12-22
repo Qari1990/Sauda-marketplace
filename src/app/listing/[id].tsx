@@ -6,13 +6,14 @@ import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { useApp, useLoad } from '@/lib/app-state';
 import { catOf, conditionLabel } from '@/lib/catalog';
-import { ago, rs, rsShort } from '@/lib/format';
+import { SITE_URL, ago, rs, rsShort } from '@/lib/format';
 import { isOpen } from '@/lib/rules';
 import type { PublicOffer } from '@/lib/types';
 import { ListingPhoto, TrustLine } from '@/components/listing';
+import { EditAdSheet } from '@/components/edit-ad';
 import { CounterSheet, MakeOfferSheet, OfferCountdown, PriceCheck, StatusPill, useOfferActions } from '@/components/offers';
 import {
-  Avatar, Button, Card, Divider, Empty, Icon, IconBtn, Input, Loading, Pill, Row, Sheet, Txt, confirmAsk, shadow, toast,
+  Avatar, Button, Card, Divider, Empty, Icon, IconBtn, Input, LoadError, Loading, Pill, Row, Sheet, Txt, confirmAsk, shadow, toast,
 } from '@/components/ui';
 
 export default function ListingScreen() {
@@ -21,7 +22,7 @@ export default function ListingScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { session, saved, toggleSaved, requireLogin, refresh } = useApp();
-  const { data: l, loading, reload } = useLoad(() => backend.getListing(id), [id]);
+  const { data: l, loading, error, reload } = useLoad(() => backend.getListing(id), [id]);
   const { data: board, reload: reloadBoard } = useLoad(() => backend.getOfferBoard(id), [id]);
   const { data: insight } = useLoad(async () => (l ? backend.priceInsight(l.category, l.title, l.id) : null), [l?.id]);
   const [offerOpen, setOfferOpen] = useState(false);
@@ -29,12 +30,14 @@ export default function ListingScreen() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportText, setReportText] = useState('');
   const [photo, setPhoto] = useState(0);
+  const [editOpen, setEditOpen] = useState(false);
   const after = () => { reload(); reloadBoard(); refresh(); };
   const { busy, run } = useOfferActions(after);
 
-  useEffect(() => { if (id) backend.recordView(id); }, [id]);
+  useEffect(() => { if (id) backend.recordView(id).catch(() => {}); }, [id]);
 
   if (loading && !l) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}><Loading /></View>;
+  if (!l && error) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}><LoadError text={error} onRetry={reload} /></View>;
   if (!l) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}><Empty icon="alert-circle" title="Ad not found" text="It may have been removed." /></View>;
 
   const mine = session?.userId === l.seller_id;
@@ -48,8 +51,12 @@ export default function ListingScreen() {
   async function share() {
     const msg = `${l!.title} for ${rs(l!.price)} on Sauda`;
     if (Platform.OS === 'web') {
-      try { await (navigator as any).share?.({ title: 'Sauda', text: msg, url: location.href }) ?? navigator.clipboard.writeText(location.href); toast('Link copied'); } catch {}
-    } else Share.share({ message: msg });
+      const url = location.href;
+      try {
+        if ((navigator as any).share) await (navigator as any).share({ title: 'Sauda', text: msg, url });
+        else { await navigator.clipboard.writeText(url); toast('Link copied'); }
+      } catch (e: any) { if (e?.name !== 'AbortError') toast('Could not share this ad'); }
+    } else Share.share({ message: `${msg}\n${SITE_URL}/listing/${l!.id}` }).catch(() => {});
   }
 
   const offerBox = (
@@ -122,7 +129,10 @@ export default function ListingScreen() {
           } catch (e: any) { toast(e.message); }
         }} />
       ) : (
-        <Row gap={8}>
+        <Row gap={8} style={{ flexWrap: 'wrap' }}>
+          {l.status === 'active' || l.status === 'paused' ? (
+            <Button style={{ flexGrow: 1 }} kind="ghost" icon="create-outline" title="Edit ad" onPress={() => setEditOpen(true)} />
+          ) : null}
           {l.status === 'active' || l.status === 'paused' ? (
             <Button style={{ flex: 1 }} kind="ghost" icon={l.status === 'paused' ? 'play' : 'pause'} title={l.status === 'paused' ? 'Resume ad' : 'Pause ad'}
               onPress={() => run('st', () => backend.updateListingStatus(l.id, l.status === 'paused' ? 'active' : 'paused'))} />
@@ -170,9 +180,9 @@ export default function ListingScreen() {
           </Row>
           {mine && isOpen(o) && l.status === 'active' ? (
             <Row gap={8}>
-              <Button size="sm" title={o.status === 'countered' ? `Accept ${rsShort(o.counter_amount ?? 0)}` : 'Accept'} icon="checkmark" style={{ flex: 1 }} loading={busy === `a${o.id}`}
+              <Button size="sm" title={`Accept ${rsShort(o.amount)}`} icon="checkmark" style={{ flex: 1 }} loading={busy === `a${o.id}`}
                 onPress={async () => {
-                  if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.status === 'countered' ? o.counter_amount : o.amount)}. Both numbers will be shared.`)) {
+                  if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.amount)}. Both numbers will be shared.`)) {
                     run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));
                   }
                 }} />
@@ -282,6 +292,7 @@ export default function ListingScreen() {
       ) : null}
 
       <MakeOfferSheet listing={l} visible={offerOpen} onClose={() => setOfferOpen(false)} onDone={after} />
+      {mine ? <EditAdSheet listing={l} visible={editOpen} onClose={() => setEditOpen(false)} onDone={after} /> : null}
       {counterFor ? (
         <CounterSheet visible offerId={counterFor.id} amount={counterFor.amount} asking={l.price} onClose={() => setCounterFor(null)} onDone={after} />
       ) : null}

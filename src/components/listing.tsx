@@ -67,7 +67,7 @@ export function DealMeter({ asking, top, size = 'sm' }: { asking: number; top: n
   );
 }
 
-export function ListingCard({ l, wide }: { l: Listing; wide?: boolean }) {
+export const ListingCard = React.memo(function ListingCard({ l, wide }: { l: Listing; wide?: boolean }) {
   const { c } = useTheme();
   const { saved, toggleSaved } = useApp();
   const isSaved = saved.has(l.id);
@@ -103,7 +103,7 @@ export function ListingCard({ l, wide }: { l: Listing; wide?: boolean }) {
       </View>
     </Pressable>
   );
-}
+});
 
 /** Auto-scrolling strip of the latest offers across Sauda. */
 export function LiveTicker({ items }: { items: FeedItem[] }) {

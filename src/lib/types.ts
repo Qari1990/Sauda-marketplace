@@ -46,6 +46,9 @@ export interface Listing {
   next_expiry?: string | null;
 }
 
+export interface Badges { offers: number; chats: number }
+export interface MarketStats { active_ads: number; live_offers: number; closing_today: number }
+
 /** Public live feed of offers across the marketplace (no buyer identity). */
 export interface FeedItem {
   id: string;
@@ -125,10 +128,14 @@ export interface Conversation {
   buyer_id: string;
   seller_id: string;
   last_message: string | null;
+  last_sender?: string | null;
+  buyer_read_at?: string;
+  seller_read_at?: string;
   last_at: string;
   listing?: Listing;
   other?: Profile;
-  unread?: number;
+  /** the other person wrote something I have not opened yet */
+  unread?: boolean;
 }
 
 export interface Message {
@@ -151,6 +158,9 @@ export interface Review {
 }
 
 export interface ListingFilters {
+  /** paging */
+  offset?: number;
+  limit?: number;
   q?: string;
   category?: Category;
   city?: string;
@@ -179,3 +189,5 @@ export interface NewListing {
   area: string;
   photos: string[]; // local URIs or data URLs; backend uploads
 }
+
+export const PAGE_SIZE = 24;

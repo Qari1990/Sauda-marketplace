@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useApp, useLoad } from '@/lib/app-state';
+import { errorText, useApp, useLoad } from '@/lib/app-state';
 import { rsShort } from '@/lib/format';
 import type { Message } from '@/lib/types';
 import { ListingPhoto } from '@/components/listing';
@@ -18,7 +18,8 @@ export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { session } = useApp();
+  const { session, tick, refresh } = useApp();
+  const [sending, setSending] = useState(false);
   const { data: conv } = useLoad(() => backend.getConversation(id), [id]);
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [text, setText] = useState('');
@@ -26,25 +27,41 @@ export default function ChatScreen() {
 
   useEffect(() => {
     let alive = true;
-    backend.listMessages(id).then(m => alive && setMsgs(m));
+    setMsgs([]);
     const off = backend.subscribeMessages(id, m => setMsgs(prev => (prev.some(x => x.id === m.id) ? prev : [...prev, m])));
     return () => { alive = false; off(); };
   }, [id]);
+
+  // Full reload on open and on every refresh, so nothing is missed if the live connection dropped.
+  useEffect(() => {
+    let alive = true;
+    backend.listMessages(id).then(m => {
+      if (alive) setMsgs(prev => (prev.length === m.length && prev.at(-1)?.id === m.at(-1)?.id ? prev : m));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [id, tick]);
+
+  const last = msgs.at(-1);
+  useEffect(() => {
+    if (last && session && last.sender_id !== session.userId) backend.markRead(id).then(refresh).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, last?.id, session?.userId]);
 
   useEffect(() => { setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50); }, [msgs.length]);
 
   async function send(body: string) {
     const b = body.trim();
-    if (!b) return;
+    if (!b || sending) return;
     if (PHONE_RE.test(b.replace(/[^\d+\s-]/g, ' '))) {
       toast('For your safety, numbers are shared only after a deal is agreed. Send an offer instead.');
       return;
     }
-    setText('');
+    setSending(true);
     try {
       const m = await backend.sendMessage(id, b);
       setMsgs(prev => (prev.some(x => x.id === m.id) ? prev : [...prev, m]));
-    } catch (e: any) { toast(e.message); }
+      setText(t => (t.trim() === b ? '' : t));
+    } catch (e) { toast(errorText(e)); } finally { setSending(false); }
   }
 
   return (
@@ -92,7 +109,7 @@ export default function ChatScreen() {
             </Pressable>
           )} />
         <Row gap={8} style={{ paddingHorizontal: 12, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-          <TextInput value={text} onChangeText={setText} placeholder="Type a message" placeholderTextColor={c.muted}
+          <TextInput value={text} onChangeText={setText} placeholder="Type a message" maxLength={2000} placeholderTextColor={c.muted}
             onSubmitEditing={() => send(text)} returnKeyType="send"
             style={[{ flex: 1, height: 46, borderRadius: 23, backgroundColor: c.input, paddingHorizontal: 16, color: c.ink, fontFamily: font.medium, fontSize: 15 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)]} />
           <Pressable onPress={() => send(text)} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center' }}>

@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useApp } from '@/lib/app-state';
+import { errorText, useApp } from '@/lib/app-state';
 import { CITIES } from '@/lib/catalog';
 import { normalizePkPhone } from '@/lib/format';
 import { Button, Chip, ErrorBox, Icon, Input, Row, Screen, TopBar, Txt } from '@/components/ui';
@@ -24,9 +24,16 @@ export default function Login() {
   const mail = email.trim().toLowerCase();
   const mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail);
 
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (!wait) return;
+    const t = setTimeout(() => setWait(w => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
   async function go(fn: () => Promise<void>) {
     setBusy(true); setErr(null);
-    try { await fn(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    try { await fn(); } catch (e: any) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   const done = () => { refresh(); router.canGoBack() ? router.back() : router.replace('/'); };
 
@@ -43,7 +50,7 @@ export default function Login() {
           <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
             autoComplete="email" placeholder="you@example.com" autoFocus />
           {err ? <ErrorBox text={err} /> : null}
-          <Button title="Send code" size="lg" disabled={!mailOk} loading={busy} onPress={() => go(async () => { await backend.sendOtp(mail); setStep('code'); })} />
+          <Button title="Send code" size="lg" disabled={!mailOk} loading={busy} onPress={() => go(async () => { await backend.sendOtp(mail); setCode(''); setWait(60); setStep('code'); })} />
         </>
       ) : null}
 
@@ -63,7 +70,7 @@ export default function Login() {
           })} />
           <Row style={{ justifyContent: 'space-between' }}>
             <Button kind="ghost" size="sm" title="Change email" onPress={() => { setStep('email'); setCode(''); }} />
-            <Button kind="ghost" size="sm" title="Resend code" onPress={() => go(() => backend.sendOtp(mail))} />
+            <Button kind="ghost" size="sm" title={wait ? `Resend in ${wait}s` : 'Resend code'} disabled={wait > 0} onPress={() => go(async () => { await backend.sendOtp(mail); setWait(60); })} />
           </Row>
         </>
       ) : null}

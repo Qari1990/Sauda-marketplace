@@ -58,7 +58,7 @@ npm run typecheck
    in `.env` (local) and on Render (live site). Never use the `service_role` / secret key in the app.
 5. Restart the app. The demo banner disappears and everything is stored in Supabase.
 
-`supabase/tests_scenario.sql` is a walk-through of the rules (low offer blocked, masked board, phone only for deal
+`supabase/tests/scenario.sql` is a walk-through of the rules (low offer blocked, masked board, phone only for deal
 parties, rating only after completion, sold ad can't be re-opened) that was run against Postgres 16
 (local copy with stub `auth`/`storage` schemas; never run it on the live project).
 

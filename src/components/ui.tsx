@@ -52,6 +52,8 @@ export function Button({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title || undefined}
       disabled={disabled || loading}
       style={({ pressed }) => [
         {
@@ -211,7 +213,7 @@ export function TopBar({ title, right, back = true, transparent }: { title?: str
       backgroundColor: transparent ? 'transparent' : c.bg, borderBottomWidth: 0,
     }}>
       {back ? (
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10}
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back"
           style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="chevron-back" size={22} color={c.ink} />
         </Pressable>
@@ -225,7 +227,7 @@ export function TopBar({ title, right, back = true, transparent }: { title?: str
 export function IconBtn({ name, onPress, color, badge }: { name: IconName; onPress?: () => void; color?: string; badge?: number }) {
   const { c } = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={name.replace(/-/g, ' ')} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={name} size={20} color={color ?? c.ink} />
       {badge ? (
         <View style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
@@ -246,6 +248,31 @@ export function Empty({ icon, title, text, action }: { icon: IconName; title: st
       <Txt v="h3" style={{ textAlign: 'center' }}>{title}</Txt>
       {text ? <Txt muted style={{ textAlign: 'center', maxWidth: 340 }}>{text}</Txt> : null}
       {action}
+    </View>
+  );
+}
+
+export function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return <Empty icon="cloud-offline" title="Could not load" text={text} action={<Button title="Try again" icon="refresh" onPress={onRetry} style={{ marginTop: 8 }} />} />;
+}
+
+/** Thin bar shown on the website while the phone has no internet. */
+export function OfflineBar() {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const set = () => setOff(!navigator.onLine);
+    set();
+    window.addEventListener('online', set);
+    window.addEventListener('offline', set);
+    return () => { window.removeEventListener('online', set); window.removeEventListener('offline', set); };
+  }, []);
+  if (!off) return null;
+  return (
+    <View style={{ backgroundColor: c.danger, paddingTop: insets.top + 6, paddingBottom: 6, alignItems: 'center' }}>
+      <Txt v="smallStrong" color="#fff">You are offline. Showing the last loaded data.</Txt>
     </View>
   );
 }

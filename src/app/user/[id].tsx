@@ -6,16 +6,17 @@ import { backend } from '@/lib/backend';
 import { useLoad } from '@/lib/app-state';
 import { ago, memberSince } from '@/lib/format';
 import { ListingGrid, TrustLine } from '@/components/listing';
-import { Avatar, Card, Divider, Empty, Icon, Loading, Row, Screen, Stars, TopBar, Txt } from '@/components/ui';
+import { Avatar, Card, Divider, Empty, Icon, LoadError, Loading, Row, Screen, Stars, TopBar, Txt } from '@/components/ui';
 
 export default function UserProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
-  const { data: p, loading } = useLoad(() => backend.getProfile(id), [id]);
-  const { data: ads } = useLoad(() => backend.listListings({ sellerId: id }), [id]);
+  const { data: p, loading, error, reload } = useLoad(() => backend.getProfile(id), [id]);
+  const { data: ads } = useLoad(() => backend.listListings({ sellerId: id, limit: 100 }), [id]);
   const { data: reviews } = useLoad(() => backend.getReviews(id), [id]);
 
   if (loading && !p) return <Screen header={<TopBar title="Profile" />}><Loading /></Screen>;
+  if (!p && error) return <Screen header={<TopBar title="Profile" />}><LoadError text={error} onRetry={reload} /></Screen>;
   if (!p) return <Screen header={<TopBar title="Profile" />}><Empty icon="person" title="User not found" /></Screen>;
   const lastSeen = p.show_last_seen && p.last_seen_at ? `Active ${ago(p.last_seen_at)}` : null;
 
