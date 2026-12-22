@@ -129,16 +129,16 @@ export default function ListingScreen() {
           } catch (e: any) { toast(e.message); }
         }} />
       ) : (
-        <Row gap={8} style={{ flexWrap: 'wrap' }}>
+        <Row gap={6}>
           {l.status === 'active' || l.status === 'paused' ? (
-            <Button style={{ flexGrow: 1 }} kind="ghost" icon="create-outline" title="Edit ad" onPress={() => setEditOpen(true)} />
+            <Button size="sm" style={{ flex: 1 }} kind="ghost" icon="create-outline" title="Edit" onPress={() => setEditOpen(true)} />
           ) : null}
           {l.status === 'active' || l.status === 'paused' ? (
-            <Button style={{ flex: 1 }} kind="ghost" icon={l.status === 'paused' ? 'play' : 'pause'} title={l.status === 'paused' ? 'Resume ad' : 'Pause ad'}
+            <Button size="sm" style={{ flex: 1.1 }} kind="ghost" icon={l.status === 'paused' ? 'play' : 'pause'} title={l.status === 'paused' ? 'Resume' : 'Pause'}
               onPress={() => run('st', () => backend.updateListingStatus(l.id, l.status === 'paused' ? 'active' : 'paused'))} />
           ) : null}
           {l.status !== 'sold' && l.status !== 'reserved' ? (
-            <Button style={{ flex: 1 }} kind="ghost" icon="checkmark-done" title="Sold elsewhere" onPress={async () => {
+            <Button size="sm" style={{ flex: 1.35 }} kind="ghost" icon="checkmark-done" title="Mark sold" onPress={async () => {
               if (await confirmAsk('Mark as sold?', 'The ad will close and open offers will end.')) run('sold', () => backend.updateListingStatus(l.id, 'sold'));
             }} />
           ) : null}
@@ -180,7 +180,7 @@ export default function ListingScreen() {
           </Row>
           {mine && isOpen(o) && l.status === 'active' ? (
             <Row gap={8}>
-              <Button size="sm" title={`Accept ${rsShort(o.amount)}`} icon="checkmark" style={{ flex: 1 }} loading={busy === `a${o.id}`}
+              <Button size="sm" title={`Accept ${rsShort(o.amount)}`} icon="checkmark" style={{ flex: 1.7 }} loading={busy === `a${o.id}`}
                 onPress={async () => {
                   if (await confirmAsk('Accept this offer?', `You agree to sell for ${rs(o.amount)}. Both numbers will be shared.`)) {
                     run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));

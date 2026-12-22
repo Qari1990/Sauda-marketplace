@@ -67,7 +67,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={p.fg} /> : icon ? <Icon name={icon} size={size === 'sm' ? 16 : 19} color={p.fg} /> : null}
-      <Text style={{ color: p.fg, fontFamily: font.bold, fontSize: size === 'sm' ? 13 : size === 'lg' ? 16 : 15 }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: p.fg, fontFamily: font.bold, fontSize: size === 'sm' ? 13 : size === 'lg' ? 16 : 15 }}>{title}</Text>
     </Pressable>
   );
 }
