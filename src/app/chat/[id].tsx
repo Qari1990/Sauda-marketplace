@@ -8,11 +8,11 @@ import { errorText, useApp, useLoad } from '@/lib/app-state';
 import { rsShort } from '@/lib/format';
 import type { Message } from '@/lib/types';
 import { ListingPhoto } from '@/components/listing';
-import { Icon, Row, TopBar, Txt, toast } from '@/components/ui';
+import { Button, Empty, Icon, LoadError, Loading, Row, TopBar, Txt, toast } from '@/components/ui';
 
 const QUICK = ['Is it still available?', 'What is your final price?', 'Where can I see it?', 'Can you send more photos?'];
 // Block phone numbers in chat so people use the deal flow (keeps numbers private and logged).
-const PHONE_RE = /(\+?92|0)?\s*3\d{2}[\s-]?\d{7}/;
+const PHONE_RE = /(\+?92|0)?\s*3\d{2}[\s-]?\d{7}|(^|\D)(\+?92|0092|0)[\s-]*3([\s-]*\d){9}(\D|$)/;
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,7 +20,7 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { session, tick, refresh } = useApp();
   const [sending, setSending] = useState(false);
-  const { data: conv } = useLoad(() => backend.getConversation(id), [id]);
+  const { data: conv, loading, error, reload } = useLoad(() => (session ? backend.getConversation(id) : Promise.resolve(null)), [id, session?.userId]);
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [text, setText] = useState('');
   const list = useRef<FlatList<Message>>(null);
@@ -64,6 +64,16 @@ export default function ChatScreen() {
     } catch (e) { toast(errorText(e)); } finally { setSending(false); }
   }
 
+  if (!conv) return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <TopBar title="Chat" />
+      {loading ? <Loading /> : error ? <LoadError text={error} onRetry={reload} /> : (
+        <Empty icon="chatbubbles-outline" title={session ? 'Chat not found' : 'Log in to see this chat'} text={session ? 'It may have been removed.' : undefined}
+          action={session ? undefined : <Button title="Log in" onPress={() => router.push('/login')} style={{ marginTop: 8 }} />} />
+      )}
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <TopBar title={conv?.other?.name || 'Chat'} />
@@ -72,7 +82,7 @@ export default function ChatScreen() {
           <View style={{ width: 44 }}><ListingPhoto listing={conv.listing} height={44} radius={12} /></View>
           <View style={{ flex: 1 }}>
             <Txt v="smallStrong" numberOfLines={1}>{conv.listing.title}</Txt>
-            <Txt v="tiny" muted>{rsShort(conv.listing.price)} · tap to make an offer</Txt>
+            <Txt v="tiny" muted>{rsShort(conv.listing.price)} · {conv.listing.status === 'active' && conv.buyer_id === session?.userId ? 'tap to make an offer' : 'tap to open the ad'}</Txt>
           </View>
           <Icon name="chevron-forward" size={18} color={c.muted} />
         </Pressable>

@@ -71,7 +71,7 @@ export default function Home() {
   const { c, dark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { me, session } = useApp();
+  const { me, session, refresh } = useApp();
   const { data, loading, error, reload } = useLoad(() => backend.listListings({ sort: 'newest' }));
   const { data: feed } = useLoad(() => backend.liveFeed(16));
   const { data: stats } = useLoad(() => backend.stats());
@@ -85,7 +85,7 @@ export default function Home() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: 130 }}
-      refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={c.brand} />}>
+      refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.brand} />}>
       <View style={{ width: '100%', maxWidth: 1100, alignSelf: 'center', paddingHorizontal: 16, paddingTop: insets.top + 12, gap: 26 }}>
         {/* header */}
         <Row style={{ justifyContent: 'space-between' }}>

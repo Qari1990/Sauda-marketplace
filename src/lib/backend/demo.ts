@@ -244,7 +244,7 @@ export function createDemoBackend(): Backend {
         (!f.condition || l.condition === f.condition) &&
         (f.minPrice == null || l.price >= f.minPrice) &&
         (f.maxPrice == null || l.price <= f.maxPrice) &&
-        (!q || `${l.title} ${l.description} ${l.area}`.toLowerCase().includes(q)),
+        (!q || q.split(/\s+/).every(w => `${l.title} ${l.description} ${l.area} ${l.city}`.toLowerCase().includes(w))),
       ).map(l => withSummary(s, l));
       const featured = (l: Listing) => (l.featured_until && l.featured_until > nowIso() ? 1 : 0);
       out.sort((a, b) => {
@@ -299,6 +299,7 @@ export function createDemoBackend(): Backend {
       const l = s.listings.find(x => x.id === lid);
       if (!l || l.seller_id !== me(s)) throw new Error('Only the seller can change this ad.');
       l.status = status;
+      if (status === 'sold') s.offers.forEach(o => { if (o.listing_id === lid && isOpen(o)) o.status = 'expired'; });
       await save();
     },
     async recordView(lid) {
@@ -318,7 +319,7 @@ export function createDemoBackend(): Backend {
 
     async liveFeed(limit = 20) {
       const s = await load();
-      return [...s.offers].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit).map(o => {
+      return s.offers.filter(isOpen).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit).map(o => {
         const l = s.listings.find(x => x.id === o.listing_id)!;
         return { id: o.id, listing_id: l.id, title: l.title, category: l.category, amount: o.amount, asking: l.price, created_at: o.created_at };
       });

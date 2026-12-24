@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { errorText, useApp } from '@/lib/app-state';
-import { CITIES } from '@/lib/catalog';
 import { normalizePkPhone } from '@/lib/format';
-import { Button, Chip, ErrorBox, Icon, Input, Row, Screen, TopBar, Txt } from '@/components/ui';
+import { CityPicker } from '@/components/city-picker';
+import { Button, ErrorBox, Icon, Input, Row, Screen, TopBar, Txt } from '@/components/ui';
 
 export default function Login() {
   const { c } = useTheme();
@@ -21,7 +20,7 @@ export default function Login() {
   const [pw, setPw] = useState('');
   const [show, setShow] = useState(false);
   const [name, setName] = useState('');
-  const [city, setCity] = useState('Lahore');
+  const [city, setCity] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const e164 = normalizePkPhone(phone);
@@ -110,12 +109,10 @@ export default function Login() {
           <Input label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="03XX XXXXXXX"
             left={<Txt v="bodyStrong" muted>🇵🇰</Txt>} hint="Never shown on ads. Shared only with the other person after a deal is agreed."
             error={phone.length > 9 && !e164 ? 'Enter a valid Pakistani mobile number' : null} />
-          <Txt v="smallStrong">City</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {CITIES.slice(0, 10).map(ct => <Chip key={ct} label={ct} on={city === ct} onPress={() => setCity(ct)} />)}
-          </View>
+          <CityPicker value={city} onChange={setCity} />
+          {name.trim().length >= 2 && e164 && !city ? <Txt v="small" muted>Choose your city to continue.</Txt> : null}
           {err ? <ErrorBox text={err} /> : null}
-          <Button title="Start using Sauda" size="lg" disabled={name.trim().length < 2 || !e164} loading={busy} onPress={() => go(async () => {
+          <Button title="Start using Sauda" size="lg" disabled={name.trim().length < 2 || !e164 || !city} loading={busy} onPress={() => go(async () => {
             await backend.setMyPhone(e164!);
             await backend.updateMyProfile({ name: name.trim(), city });
             await reloadMe();

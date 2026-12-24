@@ -4,14 +4,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useApp, useLoad } from '@/lib/app-state';
+import { errorText, useApp, useLoad } from '@/lib/app-state';
 import { catOf, conditionLabel } from '@/lib/catalog';
-import { SITE_URL, ago, rs, rsShort } from '@/lib/format';
+import { SITE_URL, ago, plural, rs, rsShort } from '@/lib/format';
 import { isOpen } from '@/lib/rules';
 import type { PublicOffer } from '@/lib/types';
 import { ListingPhoto, TrustLine } from '@/components/listing';
 import { EditAdSheet } from '@/components/edit-ad';
-import { CounterSheet, MakeOfferSheet, OfferCountdown, PriceCheck, StatusPill, useOfferActions } from '@/components/offers';
+import { confirmCounter, CounterSheet, MakeOfferSheet, OfferCountdown, PriceCheck, StatusPill, useOfferActions } from '@/components/offers';
+import { PhotoViewer } from '@/components/photo-viewer';
 import {
   Avatar, Button, Card, Divider, Empty, Icon, IconBtn, Input, LoadError, Loading, Pill, Row, Sheet, Txt, confirmAsk, shadow, toast,
 } from '@/components/ui';
@@ -31,6 +32,8 @@ export default function ListingScreen() {
   const [reportText, setReportText] = useState('');
   const [photo, setPhoto] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
+  const [boxW, setBoxW] = useState(0);
+  const [viewer, setViewer] = useState<number | null>(null);
   const after = () => { reload(); reloadBoard(); refresh(); };
   const { busy, run } = useOfferActions(after);
 
@@ -45,7 +48,7 @@ export default function ListingScreen() {
   const live = (board ?? []).filter(isOpen);
   const closed = (board ?? []).filter(o => !isOpen(o));
   const wide = width >= 900;
-  const photoW = Math.min(width, wide ? 640 : width);
+  const photoW = boxW || Math.min(width, wide ? 600 : width);
   const photoCount = Math.max(1, l.photos.length);
 
   async function share() {
@@ -80,7 +83,7 @@ export default function ListingScreen() {
               {top ? <View style={{ width: `${Math.min(100, pct)}%`, height: '100%', borderRadius: 6, backgroundColor: c.accent }} /> : null}
             </View>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Txt v="tiny" color="rgba(255,255,255,0.7)">{top ? `Buyers are at ${pct}% of the asking price` : 'Your offer will be the first one'}</Txt>
+              <Txt v="tiny" color="rgba(255,255,255,0.7)">{top ? `Buyers are at ${pct}% of the asking price` : l.status === 'sold' ? 'This item is sold' : mine || l.status !== 'active' ? 'No live offers right now' : 'Your offer will be the first one'}</Txt>
               <Txt v="tiny" color="rgba(255,255,255,0.7)">{live.length} live</Txt>
             </Row>
           </View>
@@ -91,10 +94,12 @@ export default function ListingScreen() {
           <Icon name="hand-left" size={18} color={c.info} />
           <Txt v="small" color={c.info} style={{ flex: 1 }}>A deal is in progress on this ad. If it falls through, offers open again.</Txt>
         </Row>
+      ) : l.status === 'paused' && !mine ? (
+        <Txt v="small" muted>The seller has paused this ad, so it is not taking offers right now.</Txt>
       ) : l.status === 'sold' ? (
         <Pill label="Sold through Sauda" tone="muted" icon="checkmark-done" />
       ) : mine ? (
-        <Txt v="small" muted>This is your ad. Respond to offers below before they expire.</Txt>
+        <Txt v="small" muted>{l.status === 'paused' ? 'Your ad is paused. Buyers cannot find it until you resume it.' : 'This is your ad. Respond to offers below before they expire.'}</Txt>
       ) : myOffer ? (
         <View style={{ gap: 10, backgroundColor: c.brandSoft, borderRadius: 14, padding: 12 }}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -106,7 +111,7 @@ export default function ListingScreen() {
               <Txt v="small">Seller countered with <Txt v="smallStrong">{rs(myOffer.counter_amount)}</Txt>. Accept to close the deal.</Txt>
               <Row gap={8}>
                 <Button title={`Accept ${rsShort(myOffer.counter_amount ?? 0)}`} style={{ flex: 1 }} loading={busy === 'ac'}
-                  onPress={() => run('ac', () => backend.respondOffer(myOffer.id, 'accept_counter'))} />
+                  onPress={async () => { if (await confirmCounter(myOffer.counter_amount)) run('ac', () => backend.respondOffer(myOffer.id, 'accept_counter')); }} />
                 <Button title="Withdraw" kind="ghost" loading={busy === 'wd'} onPress={() => run('wd', () => backend.withdrawOffer(myOffer.id))} />
               </Row>
             </>
@@ -120,15 +125,18 @@ export default function ListingScreen() {
       ) : (
         <Button title="Make an offer" icon="pricetag" size="lg" onPress={() => requireLogin() && setOfferOpen(true)} />
       )}
+      {(mine || board?.some(o => o.is_mine && o.status === 'accepted')) && (l.status === 'reserved' || l.status === 'sold') && board?.some(o => o.status === 'accepted') ? (
+        <Button title="Open my deals" icon="hand-left" onPress={() => router.navigate({ pathname: '/offers', params: { tab: 'deals' } })} />
+      ) : null}
       {!mine ? (
         <Button title="Chat with seller" kind="ghost" icon="chatbubble-ellipses-outline" onPress={async () => {
           if (!requireLogin()) return;
           try {
             const conv = await backend.openConversation(l.id);
             router.push(`/chat/${conv.id}`);
-          } catch (e: any) { toast(e.message); }
+          } catch (e: any) { toast(errorText(e)); }
         }} />
-      ) : (
+      ) : l.status === 'reserved' || l.status === 'sold' ? null : (
         <Row gap={6}>
           {l.status === 'active' || l.status === 'paused' ? (
             <Button size="sm" style={{ flex: 1 }} kind="ghost" icon="create-outline" title="Edit" onPress={() => setEditOpen(true)} />
@@ -137,11 +145,9 @@ export default function ListingScreen() {
             <Button size="sm" style={{ flex: 1.1 }} kind="ghost" icon={l.status === 'paused' ? 'play' : 'pause'} title={l.status === 'paused' ? 'Resume' : 'Pause'}
               onPress={() => run('st', () => backend.updateListingStatus(l.id, l.status === 'paused' ? 'active' : 'paused'))} />
           ) : null}
-          {l.status !== 'sold' && l.status !== 'reserved' ? (
             <Button size="sm" style={{ flex: 1.35 }} kind="ghost" icon="checkmark-done" title="Sold" onPress={async () => {
               if (await confirmAsk('Mark as sold?', 'The ad will close and open offers will end.')) run('sold', () => backend.updateListingStatus(l.id, 'sold'));
             }} />
-          ) : null}
         </Row>
       )}
     </Card>
@@ -154,7 +160,7 @@ export default function ListingScreen() {
         <Pill label={`${live.length} live`} tone={live.length ? 'ok' : 'muted'} />
       </Row>
       <Txt v="small" muted>Every offer on this ad is shown here, so everyone sees the real demand. Buyer names stay hidden until a deal.</Txt>
-      {!board?.length ? <Txt v="small" muted style={{ paddingVertical: 8 }}>No offers yet. Be the first.</Txt> : null}
+      {!board?.length ? <Txt v="small" muted style={{ paddingVertical: 8 }}>{mine || l.status !== 'active' ? 'No offers yet.' : 'No offers yet. Be the first.'}</Txt> : null}
       {[...live, ...closed].map((o, i) => (
         <View key={o.id} style={{ gap: 8 }}>
           {i ? <Divider /> : null}
@@ -166,7 +172,7 @@ export default function ListingScreen() {
               <Row gap={6}>
                 <Txt v="smallStrong">{o.is_mine ? 'You' : o.buyer_label}</Txt>
                 {o.buyer_verified ? <Icon name="shield-checkmark" size={13} color={c.info} /> : null}
-                <Txt v="tiny" muted>{o.buyer_deals} deals · {ago(o.created_at)}</Txt>
+                <Txt v="tiny" muted>{plural(o.buyer_deals, 'deal')} · {ago(o.created_at)}</Txt>
               </Row>
               <Row gap={8}>
                 <StatusPill status={o.status} expires_at={o.expires_at} />
@@ -186,7 +192,7 @@ export default function ListingScreen() {
                     run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));
                   }
                 }} />
-              {o.status === 'pending' ? <Button size="sm" kind="soft" title="Counter" style={{ flex: 1 }} onPress={() => setCounterFor(o)} /> : null}
+              {o.status === 'pending' && o.amount < l.price ? <Button size="sm" kind="soft" title="Counter" style={{ flex: 1 }} onPress={() => setCounterFor(o)} /> : null}
               <Button size="sm" kind="ghost" title="Decline" loading={busy === `r${o.id}`} onPress={() => run(`r${o.id}`, () => backend.respondOffer(o.id, 'reject'))} />
             </Row>
           ) : null}
@@ -207,7 +213,7 @@ export default function ListingScreen() {
         <Row gap={12} style={{ flexWrap: 'wrap' }}>
           <Row gap={4}><Icon name="location-outline" size={14} color={c.muted} /><Txt v="small" muted>{l.area ? `${l.area}, ` : ''}{l.city}</Txt></Row>
           <Row gap={4}><Icon name="time-outline" size={14} color={c.muted} /><Txt v="small" muted>{ago(l.created_at)}</Txt></Row>
-          <Row gap={4}><Icon name="eye-outline" size={14} color={c.muted} /><Txt v="small" muted>{l.views} views</Txt></Row>
+          <Row gap={4}><Icon name="eye-outline" size={14} color={c.muted} /><Txt v="small" muted>{plural(l.views, 'view')}</Txt></Row>
         </Row>
       </View>
       {!wide ? offerBox : null}
@@ -249,13 +255,15 @@ export default function ListingScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
         <View style={{ width: '100%', maxWidth: 1100, alignSelf: 'center', flexDirection: wide ? 'row' : 'column', gap: wide ? 24 : 0, padding: wide ? 16 : 0, paddingTop: wide ? insets.top + 64 : 0 }}>
           <View style={{ flex: wide ? 1.4 : undefined, gap: 16 }}>
-            <View>
+            <View onLayout={e => setBoxW(Math.round(e.nativeEvent.layout.width))}>
               <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}
                 onScroll={e => setPhoto(Math.round(e.nativeEvent.contentOffset.x / photoW))} scrollEventThrottle={32}
                 style={{ width: wide ? '100%' : photoW }}>
                 {Array.from({ length: photoCount }).map((_, i) => (
                   <View key={i} style={{ width: wide ? photoW : photoW }}>
-                    <ListingPhoto listing={l} index={i} height={wide ? 420 : 320} radius={wide ? 24 : 0} />
+                    <Pressable disabled={!l.photos.length} onPress={() => setViewer(i)} accessibilityLabel={`Open photo ${i + 1}`}>
+                      <ListingPhoto listing={l} index={i} height={wide ? 420 : 320} radius={wide ? 24 : 0} />
+                    </Pressable>
                   </View>
                 ))}
               </ScrollView>
@@ -291,6 +299,7 @@ export default function ListingScreen() {
         </View>
       ) : null}
 
+      {viewer != null ? <PhotoViewer photos={l.photos} start={viewer} onClose={() => setViewer(null)} /> : null}
       <MakeOfferSheet listing={l} visible={offerOpen} onClose={() => setOfferOpen(false)} onDone={after} />
       {mine ? <EditAdSheet listing={l} visible={editOpen} onClose={() => setEditOpen(false)} onDone={after} /> : null}
       {counterFor ? (
@@ -303,10 +312,10 @@ export default function ListingScreen() {
             <Button key={r} size="sm" kind={reportText === r ? 'dark' : 'ghost'} title={r} onPress={() => setReportText(r)} />
           ))}
         </Row>
-        <Input value={reportText} onChangeText={setReportText} placeholder="Details" multiline />
+        <Input value={reportText} onChangeText={setReportText} placeholder="Details" multiline maxLength={500} />
         <Button title="Send report" kind="accent" disabled={!reportText.trim()} onPress={async () => {
           try { await backend.reportListing(l.id, reportText.trim()); toast('Thanks, we will review it.'); setReportOpen(false); setReportText(''); }
-          catch (e: any) { toast(e.message); }
+          catch (e: any) { toast(errorText(e)); }
         }} />
       </Sheet>
     </View>

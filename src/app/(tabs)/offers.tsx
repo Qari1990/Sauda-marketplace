@@ -1,21 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { useApp, useLoad } from '@/lib/app-state';
 import { isOpen } from '@/lib/rules';
-import { ago, rs, rsShort } from '@/lib/format';
+import { ago, plural, rs, rsShort } from '@/lib/format';
 import type { Deal, Offer } from '@/lib/types';
 import { ListingPhoto } from '@/components/listing';
-import { CounterSheet, OfferCountdown, StatusPill, useOfferActions } from '@/components/offers';
+import { confirmCounter, CounterSheet, OfferCountdown, StatusPill, useOfferActions } from '@/components/offers';
 import { Button, Card, Empty, Icon, LoadError, Loading, Pill, Row, Screen, Segmented, TopBar, Txt, confirmAsk } from '@/components/ui';
 
 type Tab = 'received' | 'sent' | 'deals';
 
 export default function Offers() {
   const { session } = useApp();
-  const [tab, setTab] = useState<Tab>('received');
+  const { tab: want } = useLocalSearchParams<{ tab?: Tab }>();
+  const [tab, setTab] = useState<Tab>(want ?? 'received');
+  useEffect(() => { if (want) { setTab(want); router.setParams({ tab: undefined }); } }, [want]);
   const recv = useLoad(async () => (session ? backend.myOffersReceived() : []), [session?.userId]);
   const sent = useLoad(async () => (session ? backend.myOffersSent() : []), [session?.userId]);
   const deals = useLoad(async () => (session ? backend.myDeals() : []), [session?.userId]);
@@ -69,7 +71,7 @@ function OfferList({ data, loading, role, onChange }: { data?: Offer[]; loading:
               <View style={{ width: 64 }}>{o.listing ? <ListingPhoto listing={o.listing} height={64} radius={14} /> : null}</View>
               <View style={{ flex: 1, gap: 3 }}>
                 <Txt v="smallStrong" numberOfLines={1}>{o.listing?.title}</Txt>
-                <Txt v="tiny" muted>Asking {rsShort(o.listing?.price ?? 0)} · {ago(o.created_at)}{role === 'seller' && o.buyer ? ` · ${o.buyer.name || 'Buyer'} (${o.buyer.deals_completed} deals)` : ''}</Txt>
+                <Txt v="tiny" muted>Asking {rsShort(o.listing?.price ?? 0)} · {ago(o.created_at)}{role === 'seller' && o.buyer ? ` · ${o.buyer.name || 'Buyer'} (${plural(o.buyer.deals_completed, 'deal')})` : ''}</Txt>
                 <Row gap={8} style={{ marginTop: 2 }}>
                   <StatusPill status={o.status} expires_at={o.expires_at} />
                   <OfferCountdown status={o.status} expires_at={o.expires_at} />
@@ -89,7 +91,7 @@ function OfferList({ data, loading, role, onChange }: { data?: Offer[]; loading:
                       run(`a${o.id}`, () => backend.respondOffer(o.id, 'accept'));
                     }
                   }} />
-                {o.status === 'pending' ? <Button size="sm" kind="soft" title="Counter" style={{ flex: 1 }} onPress={() => setCounter(o)} /> : null}
+                {o.status === 'pending' && o.amount < (o.listing?.price ?? 0) ? <Button size="sm" kind="soft" title="Counter" style={{ flex: 1 }} onPress={() => setCounter(o)} /> : null}
                 <Button size="sm" kind="ghost" title="Decline" loading={busy === `r${o.id}`} onPress={() => run(`r${o.id}`, () => backend.respondOffer(o.id, 'reject'))} />
               </Row>
             ) : null}
@@ -97,7 +99,7 @@ function OfferList({ data, loading, role, onChange }: { data?: Offer[]; loading:
               <Row gap={8}>
                 {o.status === 'countered' ? (
                   <Button size="sm" icon="checkmark" title={`Accept ${rsShort(o.counter_amount ?? 0)}`} style={{ flex: 1 }} loading={busy === `ac${o.id}`}
-                    onPress={() => run(`ac${o.id}`, () => backend.respondOffer(o.id, 'accept_counter'))} />
+                    onPress={async () => { if (await confirmCounter(o.counter_amount)) run(`ac${o.id}`, () => backend.respondOffer(o.id, 'accept_counter')); }} />
                 ) : <Txt v="small" muted style={{ flex: 1 }}>Waiting for seller</Txt>}
                 <Button size="sm" kind="ghost" title="Withdraw" loading={busy === `w${o.id}`} onPress={() => run(`w${o.id}`, () => backend.withdrawOffer(o.id))} />
               </Row>

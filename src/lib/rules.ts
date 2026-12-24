@@ -6,6 +6,19 @@ export const OFFER_HOURS = [2, 6, 12, 24, 48] as const;
 export const MIN_OFFER_RATIO = 0.4;
 export const MAX_OPEN_OFFERS_PER_LISTING = 1;
 
+/** A tidy step for suggested prices, so chips also make sense on cheap items. */
+export function niceRound(n: number) {
+  const step = n >= 20_000 ? 500 : n >= 2_000 ? 100 : n >= 200 ? 10 : 1;
+  return Math.max(1, Math.round(n / step) * step);
+}
+
+export function validateCounter(offer: number, asking: number, counter: number): string | null {
+  if (!counter) return null;
+  if (counter <= offer) return "Your counter must be higher than the buyer's offer.";
+  if (counter > asking) return 'Your counter cannot be above your asking price.';
+  return null;
+}
+
 export function effectiveStatus(o: { status: OfferStatus; expires_at: string }): OfferStatus {
   if ((o.status === 'pending' || o.status === 'countered') && new Date(o.expires_at).getTime() <= Date.now()) {
     return 'expired';

@@ -4,8 +4,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { errorText, useLoad } from '@/lib/app-state';
-import { CATEGORIES, CITIES, CONDITIONS } from '@/lib/catalog';
+import { CATEGORIES, CONDITIONS } from '@/lib/catalog';
 import { PAGE_SIZE, type Category, type Condition, type Listing, type ListingFilters } from '@/lib/types';
+import { CityPicker } from '@/components/city-picker';
 import { ListingGrid } from '@/components/listing';
 import { Button, Chip, Empty, Icon, Input, LoadError, Loading, Row, Screen, Sheet, TopBar, Txt, toast } from '@/components/ui';
 
@@ -86,11 +87,7 @@ export default function Search() {
       )}
 
       <Sheet visible={open} onClose={() => setOpen(false)} title="Filters">
-        <Txt v="smallStrong">City</Txt>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Chip label="All Pakistan" on={!f.city} onPress={() => setF({ ...f, city: undefined })} />
-          {CITIES.map(ct => <Chip key={ct} label={ct} on={f.city === ct} onPress={() => setF({ ...f, city: ct })} />)}
-        </View>
+        <CityPicker value={f.city ?? ''} onChange={ct => setF({ ...f, city: ct || undefined })} any="All Pakistan" />
         <Txt v="smallStrong">Condition</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Chip label="Any" on={!f.condition} onPress={() => setF({ ...f, condition: undefined })} />
@@ -108,7 +105,7 @@ export default function Search() {
             setOpen(false);
           }} />
           <Button title="Show results" style={{ flex: 2 }} onPress={() => {
-            const n = (s: string) => (s.trim() ? Number(s.replace(/\D/g, '')) : undefined);
+            const n = (s: string) => (Number(s.replace(/\D/g, '')) || undefined);
             setF({ ...f, minPrice: n(minP), maxPrice: n(maxP) });
             setOpen(false);
           }} />

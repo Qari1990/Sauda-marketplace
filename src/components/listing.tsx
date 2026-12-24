@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { display, font, useTheme } from '@/theme';
 import { catOf } from '@/lib/catalog';
-import { ago, rsShort, timeLeft } from '@/lib/format';
+import { ago, plural, rsShort, timeLeft } from '@/lib/format';
 import { useApp } from '@/lib/app-state';
 import type { FeedItem, Listing, Profile } from '@/lib/types';
 import { Icon, Pill, Row, Stars, Txt } from './ui';
@@ -81,6 +81,7 @@ export const ListingCard = React.memo(function ListingCard({ l, wide }: { l: Lis
         <View style={{ position: 'absolute', top: 8, left: 8, right: 48, flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
           {l.status === 'reserved' ? <Pill label="Deal in progress" tone="info" />
             : l.status === 'sold' ? <Pill label="Sold" tone="muted" />
+              : l.status === 'paused' ? <Pill label="Paused" tone="muted" />
               : closingMs < 6 * 3600_000 ? <Pill label={timeLeft(l.next_expiry!).replace(' left', '')} icon="timer" tone="hot" />
                 : featured ? <Pill label="Featured" icon="flash" tone="accent" /> : null}
         </View>
@@ -99,7 +100,7 @@ export const ListingCard = React.memo(function ListingCard({ l, wide }: { l: Lis
         <Txt v="price" numberOfLines={1}>{rsShort(l.price)}</Txt>
         <Txt v="small" numberOfLines={1} style={{ fontFamily: font.semibold, marginTop: -4 }}>{l.title}</Txt>
         <Txt v="tiny" muted numberOfLines={1} style={{ marginTop: -4 }}>{l.city} · {ago(l.created_at)}</Txt>
-        <DealMeter asking={l.price} top={l.top_offer} />
+        {l.status === 'sold' ? <Txt v="tiny" muted>This item is sold</Txt> : l.status === 'paused' ? <Txt v="tiny" muted>Paused, buyers cannot see it</Txt> : <DealMeter asking={l.price} top={l.top_offer} />}
       </View>
     </Pressable>
   );
@@ -158,7 +159,7 @@ export function TrustLine({ p }: { p: Profile }) {
       {p.rating_count ? (
         <Row gap={4}><Stars value={p.rating_avg ?? 0} size={12} /><Txt v="tiny" muted>{p.rating_avg} ({p.rating_count})</Txt></Row>
       ) : <Txt v="tiny" muted>No ratings yet</Txt>}
-      <Txt v="tiny" muted>· {p.deals_completed} deals</Txt>
+      <Txt v="tiny" muted>· {plural(p.deals_completed, 'deal')}</Txt>
       {p.backouts ? <Txt v="tiny" color={c.danger}>· {p.backouts} backed out</Txt> : null}
     </Row>
   );

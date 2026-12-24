@@ -12,8 +12,13 @@ function fail(error: { message: string } | null): asserts error is null {
   const code = (error as any).code as string | undefined;
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') throw new Error('Too many tries. Please wait a minute and try again.');
   if (code === 'otp_expired') throw new Error('That code is wrong or has expired. Please check it or ask for a new one.');
+  if (code === '42501') throw new Error('Please log in to continue.');
+  if (code === 'PGRST301' || code === 'PGRST303') throw new Error('Your login has expired. Please log out and log in again.');
   throw new Error(error.message.replace(/^TypeError:\s*/, ''));
 }
+
+/** Links can carry anything; a wrong id is simply "not found". */
+const isId = (id: unknown) => typeof id === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
 const LISTING_SELECT = '*, seller:profiles!listings_seller_id_fkey(*)';
 
@@ -53,6 +58,21 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     const { error } = await sb.storage.from('listing-photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
     fail(error);
     return sb.storage.from('listing-photos').getPublicUrl(path).data.publicUrl;
+  }
+
+  const dropPhotos = async (urls: string[]) => {
+    const paths = urls.map(p => decodeURIComponent(p.split('/listing-photos/')[1] ?? '')).filter(p => cachedUid && p.startsWith(`${cachedUid}/`));
+    if (paths.length) await sb.storage.from('listing-photos').remove(paths).catch(() => {});
+  };
+  /** Uploads all photos; if one fails the others are removed again. */
+  async function uploadAll(uris: string[]): Promise<string[]> {
+    const done = await Promise.allSettled(uris.map(uploadPhoto));
+    const bad = done.find(r => r.status === 'rejected');
+    if (bad) {
+      await dropPhotos(done.flatMap((r, i) => (r.status === 'fulfilled' && r.value !== uris[i] ? [r.value] : [])));
+      throw (bad as PromiseRejectedResult).reason;
+    }
+    return done.map(r => (r as PromiseFulfilledResult<string>).value);
   }
 
   const dealSelect = '*, listing:listings(*), seller:profiles!deals_seller_id_fkey(*), buyer:profiles!deals_buyer_id_fkey(*)';
@@ -130,6 +150,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
 
     async getProfile(id) {
+      if (!isId(id)) return null;
       const { data, error } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
       fail(error);
       return data as Profile | null;
@@ -168,8 +189,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (f.minPrice != null) q = q.gte('price', f.minPrice);
       if (f.maxPrice != null) q = q.lte('price', f.maxPrice);
       if (f.q?.trim()) {
-        const t = f.q.trim().replace(/[%,()]/g, ' ');
-        q = q.or(`title.ilike.%${t}%,description.ilike.%${t}%,area.ilike.%${t}%`);
+        // every word must appear somewhere, so "iphone lahore" and "pta iphone" both work
+        const words = f.q.replace(/[%_*,()"\\:]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6);
+        for (const w of words) q = q.or(['title', 'description', 'area', 'city'].map(k => `${k}.ilike."%${w}%"`).join(','));
       }
       if (f.sort === 'price_asc') q = q.order('price', { ascending: true });
       else if (f.sort === 'price_desc') q = q.order('price', { ascending: false });
@@ -187,30 +209,33 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       return out;
     },
     async getListing(id) {
+      if (!isId(id)) return null;
       const { data, error } = await sb.from('listings').select(LISTING_SELECT).eq('id', id).maybeSingle();
       fail(error);
       return data ? (await withSummaries([data as Listing]))[0] : null;
     },
     async createListing(nl) {
-      const photos = await Promise.all(nl.photos.map(uploadPhoto));
+      const photos = await uploadAll(nl.photos);
       const { data, error } = await sb.from('listings').insert({ ...nl, photos }).select(LISTING_SELECT).single();
       if (error && photos.length) {
-        // don't leave orphan photos behind
-        const paths = photos.map(p => decodeURIComponent(p.split('/listing-photos/')[1] ?? '')).filter(Boolean);
-        await sb.storage.from('listing-photos').remove(paths).catch(() => {});
+        await dropPhotos(photos); // don't leave orphan photos behind
       }
       fail(error);
       return data as Listing;
     },
-    async updateListing(id, patch) {
-      const { error } = await sb.from('listings').update(patch).eq('id', id);
+    async updateListing(id, patch, before = []) {
+      const photos = patch.photos ? await uploadAll(patch.photos) : undefined;
+      const { error } = await sb.from('listings').update(photos ? { ...patch, photos } : patch).eq('id', id);
+      if (error && photos) await dropPhotos(photos.filter(p => !before.includes(p)));
       fail(error);
+      if (photos) await dropPhotos(before.filter(p => !photos.includes(p)));
     },
     async updateListingStatus(id, status) {
       const { error } = await sb.from('listings').update({ status }).eq('id', id);
       fail(error);
     },
     async recordView(id) {
+      if (!isId(id)) return;
       await sb.rpc('record_view', { p_listing: id });
     },
     async priceInsight(category, title, excludeId) {
@@ -267,6 +292,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
 
     async getOfferBoard(listingId) {
+      if (!isId(listingId)) return [];
       const { data, error } = await sb.rpc('public_offer_board', { p_listing: listingId });
       fail(error);
       return (data ?? []) as PublicOffer[];
@@ -310,6 +336,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       return ((data ?? []) as Deal[]).map(d => ({ ...d, my_review_done: done.has(d.id) }));
     },
     async getDeal(id) {
+      if (!isId(id)) return null;
       const { data, error } = await sb.from('deals').select(dealSelect).eq('id', id).maybeSingle();
       fail(error);
       if (!data) return null;
@@ -322,6 +349,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       return data as string;
     },
     async getRevealLog(dealId) {
+      if (!isId(dealId)) return [];
       const { data, error } = await sb.from('phone_reveals').select('*, viewer:profiles(name)')
         .eq('deal_id', dealId).order('created_at', { ascending: false });
       fail(error);
@@ -360,6 +388,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async getConversation(id) {
       const me = uid();
+      if (!isId(id)) return null;
       const { data, error } = await sb.from('conversations')
         .select('*, listing:listings(*), buyer:profiles!conversations_buyer_id_fkey(*), seller:profiles!conversations_seller_id_fkey(*)')
         .eq('id', id).maybeSingle();

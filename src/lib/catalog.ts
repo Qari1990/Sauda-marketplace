@@ -24,5 +24,12 @@ export const conditionLabel = (c: Condition) => CONDITIONS.find(x => x.id === c)
 
 export const CITIES = [
   'Lahore', 'Karachi', 'Islamabad', 'Rawalpindi', 'Faisalabad', 'Multan', 'Peshawar',
-  'Quetta', 'Sialkot', 'Gujranwala', 'Hyderabad', 'Bahawalpur', 'Sargodha', 'Abbottabad',
+  'Quetta', 'Sialkot', 'Gujranwala', 'Hyderabad', 'Bahawalpur', 'Sargodha', 'Abbottabad', 'Sahiwal',
+  'Attock', 'Bahawalnagar', 'Bannu', 'Bhakkar', 'Burewala', 'Chakwal', 'Charsadda', 'Chiniot', 'Chishtian', 'Daska',
+  'Dera Ghazi Khan', 'Dera Ismail Khan', 'Gilgit', 'Gujrat', 'Gwadar', 'Hafizabad', 'Haripur', 'Hasilpur', 'Jacobabad',
+  'Jhang', 'Jhelum', 'Kamoke', 'Kasur', 'Khairpur', 'Khanewal', 'Khanpur', 'Kharian', 'Khushab', 'Khuzdar', 'Kohat',
+  'Kot Addu', 'Larkana', 'Layyah', 'Lodhran', 'Mandi Bahauddin', 'Mansehra', 'Mardan', 'Mian Channu', 'Mianwali',
+  'Mirpur (AJK)', 'Mirpur Khas', 'Murree', 'Muzaffarabad', 'Muzaffargarh', 'Nankana Sahib', 'Narowal', 'Nawabshah',
+  'Nowshera', 'Okara', 'Pakpattan', 'Rahim Yar Khan', 'Rajanpur', 'Sadiqabad', 'Sheikhupura', 'Shikarpur', 'Skardu',
+  'Sukkur', 'Swabi', 'Swat', 'Taxila', 'Toba Tek Singh', 'Turbat', 'Vehari', 'Wah Cantt', 'Wazirabad',
 ];

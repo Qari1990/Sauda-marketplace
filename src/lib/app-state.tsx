@@ -57,14 +57,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    backend.getSession().then(loadFor).catch(() => {}).finally(() => setReady(true));
+    // Screens wait until we know who is logged in, so nobody sees a flash of "Log in" or "No chats yet".
+    const slow = setTimeout(() => setReady(true), 2500);
+    backend.getSession().then(s => { loadFor(s); }).catch(() => {}).finally(() => setReady(true));
     const off = backend.onAuthChange(s => {
       // Token refreshes fire this too: only reload when the person really changed.
       if (s?.userId === sessionRef.current?.userId) return;
       loadFor(s).then(refresh);
     });
     const offDemo = backend.mode === 'demo' ? onDemoChange(refresh) : () => {};
-    return () => { off(); offDemo(); };
+    return () => { clearTimeout(slow); off(); offDemo(); };
   }, [loadFor, refresh]);
 
   // Refresh while the app is on screen, and right away when the person comes back to it.
@@ -115,7 +117,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     () => ({ ready, session, me, saved, badges, tick, refresh, reloadMe, toggleSaved, requireLogin }),
     [ready, session, me, saved, badges, tick, refresh, reloadMe, toggleSaved, requireLogin],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{ready ? children : null}</Ctx.Provider>;
 }
 
 export const useApp = () => useContext(Ctx);
@@ -125,8 +127,11 @@ export const useApp = () => useContext(Ctx);
  * re-fetches; hidden screens catch up when they are opened again.
  */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const { tick } = useApp();
-  const [data, setData] = useState<T | undefined>(undefined);
+  const { tick, session } = useApp();
+  const who = session?.userId;
+  const [box, setBox] = useState<{ who?: string; data?: T }>({});
+  // Data loaded for one person is never shown to another (log in, log out, switch account).
+  const data = box.who === who ? box.data : undefined;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
@@ -141,15 +146,15 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
     try {
       const d = await fn();
       if (n !== seq.current) return; // a newer request is on its way
-      setData(d);
+      setBox({ who, data: d });
       setError(null);
     } catch (e) {
-      if (n === seq.current) setError(errorText(e));
+      if (n === seq.current) { setError(errorText(e)); setBox(b => (b.who === who ? b : { who })); }
     } finally {
       if (n === seq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [...deps, who]);
 
   useEffect(() => { run(); }, [run]);
   useEffect(() => { if (focused.current && loadedTick.current !== tick) run(); }, [tick, run]);
@@ -159,5 +164,5 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
     if (loadedTick.current !== tickRef.current) run();
     return () => { focused.current = false; };
   }, [run]));
-  return { data, error, loading, reload: run, setData };
+  return { data, error, loading: loading || box.who !== who, reload: run };
 }

@@ -4,11 +4,11 @@ import { router } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { resetDemo } from '@/lib/backend/demo';
-import { useApp } from '@/lib/app-state';
-import { CITIES } from '@/lib/catalog';
+import { errorText, useApp } from '@/lib/app-state';
 import { memberSince, normalizePkPhone, prettyPhone } from '@/lib/format';
+import { CityPicker } from '@/components/city-picker';
 import { TrustLine } from '@/components/listing';
-import { Avatar, Button, Card, Chip, Divider, Empty, Icon, IconName, Input, Row, Screen, Segmented, Sheet, TopBar, Txt, confirmAsk, toast } from '@/components/ui';
+import { Avatar, Button, Card, Divider, Empty, Icon, IconName, Input, Row, Screen, Segmented, Sheet, TopBar, Txt, confirmAsk, toast } from '@/components/ui';
 
 function Item({ icon, label, onPress, right }: { icon: IconName; label: string; onPress?: () => void; right?: React.ReactNode }) {
   const { c } = useTheme();
@@ -31,22 +31,24 @@ export default function Account() {
   const [city, setCity] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const e164 = normalizePkPhone(phone);
 
   async function openEdit() {
-    setName(me?.name ?? ''); setCity(me?.city ?? '');
-    try { const p = await backend.getMyPhone(); setPhone(p ? prettyPhone(p) : ''); setEdit(true); } catch (e: any) { toast(e.message); }
+    try {
+      const [mine, p] = await Promise.all([me ?? backend.getProfile(session!.userId), backend.getMyPhone()]);
+      setName(mine?.name ?? ''); setCity(mine?.city ?? ''); setPhone(p ? prettyPhone(p) : ''); setEdit(true); } catch (e: any) { toast(errorText(e)); }
   }
   async function removeAccount() {
     if (!(await confirmAsk('Delete account?', 'Your profile, number, ads, photos, offers and chats will be removed for good. This cannot be undone.'))) return;
     setBusy(true);
-    try { await backend.deleteAccount(); toast('Your account was deleted'); router.replace('/'); } catch (e: any) { toast(e.message); } finally { setBusy(false); }
+    try { await backend.deleteAccount(); toast('Your account was deleted'); router.replace('/'); } catch (e: any) { toast(errorText(e)); } finally { setBusy(false); }
   }
 
   if (!session) {
     return (
       <Screen header={<TopBar title="Account" back={false} />}>
-        <Empty icon="person-circle" title="Welcome to Sauda" text="Log in with your email. No password needed."
+        <Empty icon="person-circle" title="Welcome to Sauda" text="Log in with your email to sell, send offers and chat."
           action={<Button title="Log in / Sign up" onPress={() => router.push('/login')} style={{ marginTop: 8 }} />} />
         <Card pad={0}>
         <Item icon="help-circle" label="How Sauda works" onPress={() => router.push('/how-it-works')} />
@@ -71,8 +73,8 @@ export default function Account() {
       </Card>
       <Card pad={0}>
         <Item icon="eye-off" label="Show when I was last online" right={
-          <Switch value={me?.show_last_seen ?? true} trackColor={{ true: c.brand, false: c.line }}
-            onValueChange={async v => { try { await backend.updateMyProfile({ show_last_seen: v }); } catch (e: any) { toast(e.message); } reloadMe(); }} />
+          <Switch value={me?.show_last_seen ?? true} trackColor={{ true: c.brand, false: c.line }} thumbColor="#fff" {...({ activeThumbColor: '#fff' } as any)}
+            onValueChange={async v => { try { await backend.updateMyProfile({ show_last_seen: v }); } catch (e: any) { toast(errorText(e)); } reloadMe(); }} />
         } />
         <Divider />
         <Item icon="lock-closed" label="Phone number: private until a deal" />
@@ -93,7 +95,7 @@ export default function Account() {
           <Avatar name={me?.name || 'You'} size={60} />
           <View style={{ flex: 1, gap: 2 }}>
             <Txt v="h2">{me?.name || 'Add your name'}</Txt>
-            <Txt v="small" muted>{me?.city} · member since {me ? memberSince(me.created_at) : ''}</Txt>
+            <Txt v="small" muted>{me?.city ? `${me.city} · ` : ''}member since {me ? memberSince(me.created_at) : ''}</Txt>
           </View>
           <Button size="sm" kind="ghost" title="Edit" icon="create-outline" onPress={openEdit} />
         </Row>
@@ -127,18 +129,16 @@ export default function Account() {
         <Input label="Your name" value={name} onChangeText={setName} placeholder="e.g. Ali Khan" maxLength={60} />
         <Input label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="03XX XXXXXXX"
           hint="Private until a deal is agreed." error={phone.length > 9 && !e164 ? 'Enter a valid Pakistani mobile number' : null} />
-        <Txt v="smallStrong">City</Txt>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {CITIES.map(ct => <Chip key={ct} label={ct} on={city === ct} onPress={() => setCity(ct)} />)}
-        </View>
-        <Button title="Save" disabled={!name.trim() || !e164} onPress={async () => {
+        <CityPicker value={city} onChange={setCity} />
+        <Button title="Save" loading={saving} disabled={name.trim().length < 2 || !e164 || !city} onPress={async () => {
+          setSaving(true);
           try {
             await backend.setMyPhone(e164!);
             await backend.updateMyProfile({ name: name.trim(), city });
             await reloadMe();
             setEdit(false);
             toast('Profile saved');
-          } catch (e: any) { toast(e.message); }
+          } catch (e: any) { toast(errorText(e)); } finally { setSaving(false); }
         }} />
       </Sheet>
     </Screen>

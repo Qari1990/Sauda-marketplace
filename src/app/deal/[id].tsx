@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
-import { useApp, useLoad } from '@/lib/app-state';
+import { errorText, useApp, useLoad } from '@/lib/app-state';
 import { ago, rs } from '@/lib/format';
 import { ListingPhoto, TrustLine } from '@/components/listing';
 import { Avatar, Button, Card, Divider, Empty, ErrorBox, Icon, Input, LoadError, Loading, Pill, Row, Screen, Stars, TopBar, Txt, confirmAsk, toast } from '@/components/ui';
@@ -13,8 +13,8 @@ export default function DealScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const { session, refresh, reloadMe } = useApp();
-  const { data: d, loading, error, reload } = useLoad(() => backend.getDeal(id), [id, session?.userId]);
-  const { data: log, reload: reloadLog } = useLoad(() => backend.getRevealLog(id), [id]);
+  const { data: d, loading, error, reload } = useLoad(() => session ? backend.getDeal(id) : Promise.resolve(null), [id, session?.userId]);
+  const { data: log, reload: reloadLog } = useLoad(() => session ? backend.getRevealLog(id) : Promise.resolve([]), [id, session?.userId]);
   const [phone, setPhone] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [stars, setStars] = useState(0);
@@ -32,7 +32,7 @@ export default function DealScreen() {
 
   async function act(key: string, fn: () => Promise<unknown>) {
     setBusy(key); setErr(null);
-    try { await fn(); reload(); reloadLog(); refresh(); reloadMe(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+    try { await fn(); reload(); reloadLog(); refresh(); reloadMe(); } catch (e: any) { setErr(errorText(e)); } finally { setBusy(null); }
   }
 
   const steps = [
@@ -88,8 +88,8 @@ export default function DealScreen() {
                 <Txt v="h1" color={c.brand} selectable>{phone}</Txt>
               </View>
               <Row gap={8}>
-                <Button style={{ flex: 1 }} title="Call" icon="call" onPress={() => Linking.openURL(`tel:${phone.replace(/\s/g, '')}`)} />
-                <Button style={{ flex: 1 }} kind="soft" title="WhatsApp" icon="logo-whatsapp"
+                <Button style={{ flex: 1, paddingHorizontal: 10 }} title="Call" icon="call" onPress={() => Linking.openURL(`tel:${phone.replace(/\s/g, '')}`)} />
+                <Button style={{ flex: 1.45, paddingHorizontal: 10 }} kind="soft" title="WhatsApp" icon="logo-whatsapp"
                   onPress={() => Linking.openURL(`https://wa.me/${phone.replace(/\D/g, '')}`)} />
                 <Button kind="ghost" title="" icon="copy-outline" onPress={async () => { await Clipboard.setStringAsync(phone); toast('Number copied'); }} />
               </Row>

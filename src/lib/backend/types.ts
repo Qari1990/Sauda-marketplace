@@ -44,7 +44,8 @@ export interface Backend {
   listListings(f: ListingFilters): Promise<Listing[]>;
   getListing(id: string): Promise<Listing | null>;
   createListing(l: NewListing): Promise<Listing>;
-  updateListing(id: string, patch: Partial<Pick<NewListing, 'title' | 'description' | 'price' | 'area'>>): Promise<void>;
+  /** new photos are uploaded; photos in `before` that are no longer used are deleted */
+  updateListing(id: string, patch: Partial<NewListing>, before?: string[]): Promise<void>;
   updateListingStatus(id: string, status: Listing['status']): Promise<void>;
   recordView(id: string): Promise<void>;
   priceInsight(category: Category, title: string, excludeId?: string): Promise<PriceInsight | null>;

@@ -4,10 +4,10 @@ import { router } from 'expo-router';
 import { useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { errorText, useApp } from '@/lib/app-state';
-import { effectiveStatus, OFFER_HOURS, validateOffer } from '@/lib/rules';
-import { rs, rsShort } from '@/lib/format';
+import { effectiveStatus, niceRound, OFFER_HOURS, validateCounter, validateOffer } from '@/lib/rules';
+import { plural, rs, rsShort } from '@/lib/format';
 import type { Deal, Listing, OfferStatus, PriceInsight } from '@/lib/types';
-import { Button, Chip, Countdown, ErrorBox, Icon, Input, Pill, Row, Sheet, Txt, toast } from './ui';
+import { Button, Chip, Countdown, ErrorBox, Icon, Input, Pill, Row, Sheet, Txt, confirmAsk, toast } from './ui';
 
 export function StatusPill({ status, expires_at }: { status: OfferStatus; expires_at: string }) {
   const s = effectiveStatus({ status, expires_at });
@@ -63,7 +63,7 @@ export function MakeOfferSheet({ listing, visible, onClose, onDone }: { listing:
         hint={n ? `${pct}% of asking price` : 'Everyone can see the amount. Your name stays hidden until a deal.'} />
       <Row gap={8} style={{ flexWrap: 'wrap' }}>
         {[0.95, 0.9, 0.85, 0.8].map(r => {
-          const v = Math.round((listing.price * r) / 500) * 500;
+          const v = niceRound(listing.price * r);
           return <Chip key={r} label={`${Math.round(r * 100)}% · ${rsShort(v)}`} on={n === v} onPress={() => setAmount(String(v))} />;
         })}
       </Row>
@@ -75,7 +75,7 @@ export function MakeOfferSheet({ listing, visible, onClose, onDone }: { listing:
       <Row gap={8} style={{ backgroundColor: c.brandSoft, padding: 12, borderRadius: 14 }}>
         <Icon name="information-circle" size={18} color={c.brand} />
         <Txt v="small" color={c.brand} style={{ flex: 1 }}>
-          If the seller accepts within {hours < 24 ? `${hours} hours` : `${hours / 24} day(s)`}, it is a deal and both of you can see each other's number. Backing out after that shows on your profile.
+          If the seller accepts within {hours < 24 ? `${hours} hours` : plural(hours / 24, 'day')}, it is a deal and both of you can see each other's number. Backing out after that shows on your profile.
         </Txt>
       </Row>
       {err ? <ErrorBox text={err} /> : null}
@@ -89,17 +89,18 @@ export function CounterSheet({ offerId, amount, asking, visible, onClose, onDone
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const n = toInt(v);
-  const mid = Math.round(((amount + asking) / 2) / 500) * 500;
+  const mid = niceRound((amount + asking) / 2);
+  const bad = validateCounter(amount, asking, n);
   return (
     <Sheet visible={visible} onClose={onClose} title="Send a counter offer">
       <Txt muted>Buyer offered {rs(amount)}. Your asking price is {rs(asking)}.</Txt>
-      <Input label="Your counter (Rs)" value={n ? n.toLocaleString('en-PK') : ''} onChangeText={setV} keyboardType="number-pad" placeholder={mid.toLocaleString('en-PK')} />
-      <Row gap={8}>
+      <Input label="Your counter (Rs)" value={n ? n.toLocaleString('en-PK') : ''} onChangeText={setV} keyboardType="number-pad" placeholder={mid.toLocaleString('en-PK')} error={bad} />
+      <Row gap={8} style={{ flexWrap: 'wrap' }}>
         <Chip label={`Meet halfway · ${rsShort(mid)}`} on={n === mid} onPress={() => setV(String(mid))} />
         <Chip label={`Asking · ${rsShort(asking)}`} on={n === asking} onPress={() => setV(String(asking))} />
       </Row>
       {err ? <ErrorBox text={err} /> : null}
-      <Button title="Send counter" size="lg" loading={busy} disabled={!n} onPress={async () => {
+      <Button title="Send counter" size="lg" loading={busy} disabled={!n || !!bad} onPress={async () => {
         setBusy(true); setErr(null);
         try {
           await backend.respondOffer(offerId, 'counter', n);
@@ -141,6 +142,10 @@ export function PriceCheck({ insight, price }: { insight: PriceInsight | null | 
     </View>
   );
 }
+
+/** Accepting a counter makes a binding deal, so always show the exact amount first. */
+export const confirmCounter = (amount: number | null) =>
+  confirmAsk('Accept this price?', `You agree to buy for ${rs(amount)}. Both numbers will be shared.`);
 
 export function goToDeal(d: Deal | null) {
   if (d) {

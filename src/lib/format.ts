@@ -5,14 +5,16 @@ export function rs(n: number | null | undefined) {
   return 'Rs ' + Math.round(n).toLocaleString('en-PK');
 }
 
-/** Compact Pakistani style: 1.5 lac, 42.5 lac, 1.2 crore */
+/** Compact Pakistani style: 1.5 lac, 42.5 lac, 1.2 crore. Never rounds: an uneven amount is written in full. */
 export function rsShort(n: number) {
-  if (n >= 10_000_000) return `Rs ${trim(n / 10_000_000)} crore`;
-  if (n >= 100_000) return `Rs ${trim(n / 100_000)} lac`;
-  return rs(n);
+  const unit = n >= 10_000_000 ? 10_000_000 : n >= 100_000 ? 100_000 : 0;
+  if (!unit) return rs(n);
+  const t = trim(n / unit);
+  return Math.round(Number(t) * unit) === n ? `Rs ${t} ${unit === 100_000 ? 'lac' : 'crore'}` : rs(n);
 }
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function trim(x: number) {
-  return x.toFixed(x >= 10 ? 1 : 2).replace(/\.?0+$/, '');
+  return x.toFixed(2).replace(/\.?0+$/, '');
 }
 
 export function ago(isoStr: string) {
