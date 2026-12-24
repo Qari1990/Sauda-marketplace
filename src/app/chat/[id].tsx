@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, useTheme } from '@/theme';
 import { backend } from '@/lib/backend';
 import { errorText, useApp, useLoad } from '@/lib/app-state';
 import { rsShort } from '@/lib/format';
 import type { Message } from '@/lib/types';
 import { ListingPhoto } from '@/components/listing';
-import { Button, Empty, Icon, LoadError, Loading, Row, TopBar, Txt, toast } from '@/components/ui';
+import { Button, Empty, Icon, LoadError, Loading, Row, TopBar, Txt, toast, useBottomInset } from '@/components/ui';
 
 const QUICK = ['Is it still available?', 'What is your final price?', 'Where can I see it?', 'Can you send more photos?'];
 // Block phone numbers in chat so people use the deal flow (keeps numbers private and logged).
@@ -17,7 +16,7 @@ const PHONE_RE = /(\+?92|0)?\s*3\d{2}[\s-]?\d{7}|(^|\D)(\+?92|0092|0)[\s-]*3([\s
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset();
   const { session, tick, refresh } = useApp();
   const [sending, setSending] = useState(false);
   const { data: conv, loading, error, reload } = useLoad(() => (session ? backend.getConversation(id) : Promise.resolve(null)), [id, session?.userId]);
@@ -47,7 +46,11 @@ export default function ChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, last?.id, session?.userId]);
 
-  useEffect(() => { setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50); }, [msgs.length]);
+  // The second call catches rows that were still being drawn.
+  const toEnd = () => {
+    list.current?.scrollToEnd({ animated: false });
+    setTimeout(() => list.current?.scrollToEnd({ animated: false }), 150);
+  };
 
   async function send(body: string) {
     const b = body.trim();
@@ -75,7 +78,7 @@ export default function ChatScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       <TopBar title={conv?.other?.name || 'Chat'} />
       {conv?.listing ? (
         <Pressable onPress={() => router.push(`/listing/${conv.listing_id}`)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', padding: 10, paddingHorizontal: 14, backgroundColor: c.card, borderBottomWidth: 1, borderBottomColor: c.line }}>
@@ -91,6 +94,9 @@ export default function ChatScreen() {
         ref={list}
         data={msgs}
         keyExtractor={m => m.id}
+        onLayout={toEnd}
+        onContentSizeChange={toEnd}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}
         ListEmptyComponent={
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 40 }}>
@@ -110,8 +116,8 @@ export default function ChatScreen() {
           );
         }}
       />
-      <View style={{ backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, paddingBottom: insets.bottom + 8, paddingTop: 8 }}>
-        <FlatList horizontal data={QUICK} keyExtractor={q => q} showsHorizontalScrollIndicator={false}
+      <View style={{ backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, paddingBottom: bottom + 8, paddingTop: 8 }}>
+        <FlatList horizontal keyboardShouldPersistTaps="handled" data={QUICK} keyExtractor={q => q} showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingBottom: 8 }}
           renderItem={({ item }) => (
             <Pressable onPress={() => send(item)} style={{ borderWidth: 1, borderColor: c.line, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 6 }}>

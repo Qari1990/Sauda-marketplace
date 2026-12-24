@@ -26,7 +26,7 @@ const REFRESH_MS = 30_000;
 
 export function errorText(e: any): string {
   const m = String(e?.message ?? '');
-  if (/failed to fetch|network request failed|load failed|networkerror/i.test(m)) return 'No internet connection. Please try again.';
+  if (/failed to fetch|fetch failed|network request failed|load failed|networkerror|java\.(net|io)|UnknownHost|Unable to resolve host|timed? ?out/i.test(m)) return 'No internet connection. Please try again.';
   return m || 'Something went wrong. Please try again.';
 }
 

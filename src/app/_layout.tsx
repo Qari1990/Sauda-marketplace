@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -42,13 +42,14 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 3000); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), Platform.OS === 'web' ? 3000 : 15000); return () => clearTimeout(t); }, []);
   const [loaded, fontError] = useFonts({
     PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
     BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold,
   });
-  // On a slow or broken connection carry on with system fonts instead of a blank page.
+  // On a slow or broken connection the website carries on with system fonts instead of a blank page.
+  // The Android app has its fonts built in, so it waits: text measured with other fonts loses its last letter.
   if (!loaded && !fontError && !slow) return null;
   return (
     <SafeAreaProvider>

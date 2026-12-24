@@ -50,8 +50,8 @@ export default function UserProfile() {
       </Card>
 
       <Card style={{ gap: 10 }}>
-        <Txt v="h3">Reviews ({reviews?.length ?? 0})</Txt>
-        {!reviews?.length ? <Txt v="small" muted>No reviews yet.</Txt> : reviews.map((r, i) => (
+        <Txt v="h3">Reviews{reviews ? ` (${reviews.length})` : ''}</Txt>
+        {!reviews ? <Txt v="small" muted>Loading...</Txt> : !reviews.length ? <Txt v="small" muted>No reviews yet.</Txt> : reviews.map((r, i) => (
           <View key={r.id} style={{ gap: 4 }}>
             {i ? <Divider /> : null}
             <Row style={{ justifyContent: 'space-between', paddingTop: i ? 8 : 0 }}>
@@ -64,8 +64,8 @@ export default function UserProfile() {
         ))}
       </Card>
 
-      <Txt v="h2">Ads ({ads?.length ?? 0})</Txt>
-      {ads?.length ? <ListingGrid items={ads} /> : <Txt muted>No active ads.</Txt>}
+      <Txt v="h2">Ads{ads ? ` (${ads.length})` : ''}</Txt>
+      {!ads ? <Txt muted>Loading...</Txt> : ads.length ? <ListingGrid items={ads} /> : <Txt muted>No active ads.</Txt>}
     </Screen>
   );
 }

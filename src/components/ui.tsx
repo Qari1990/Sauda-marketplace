@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet,
   Text, TextInput, TextInputProps, TextStyle, View, ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -70,6 +70,19 @@ export function Button({
       <Text numberOfLines={1} style={{ flexShrink: 1, color: p.fg, fontFamily: font.bold, fontSize: size === 'sm' ? 13 : size === 'lg' ? 16 : 15 }}>{title}</Text>
     </Pressable>
   );
+}
+
+/** Space for the phone's navigation bar; none while the keyboard is open, because it already covers that bar. */
+export function useBottomInset() {
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const a = Keyboard.addListener('keyboardDidShow', () => setOpen(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setOpen(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return open ? 0 : insets.bottom;
 }
 
 export function Card({ children, style, onPress, pad = 16 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; pad?: number }) {
@@ -192,7 +205,7 @@ export function Screen({
   const { c } = useTheme();
   const inner = <View style={{ width: '100%', maxWidth, alignSelf: 'center', padding: pad, gap: 16 }}>{children}</View>;
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       {header}
       {scroll ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 130 }} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
@@ -319,12 +332,12 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 /** Bottom sheet built on Modal; works on Android, iOS and web. */
 export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: c.overlay }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: c.overlay }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={{ backgroundColor: c.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: insets.bottom + 16, maxHeight: '92%', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+        <View style={{ backgroundColor: c.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: bottom + 16, maxHeight: '92%', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
           <View style={{ alignItems: 'center', paddingTop: 10 }}><View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: c.line }} /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>
             <Txt v="h2" style={{ flex: 1 }}>{title}</Txt>

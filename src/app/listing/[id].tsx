@@ -14,7 +14,7 @@ import { EditAdSheet } from '@/components/edit-ad';
 import { confirmCounter, CounterSheet, MakeOfferSheet, OfferCountdown, PriceCheck, StatusPill, useOfferActions } from '@/components/offers';
 import { PhotoViewer } from '@/components/photo-viewer';
 import {
-  Avatar, Button, Card, Divider, Empty, Icon, IconBtn, Input, LoadError, Loading, Pill, Row, Sheet, Txt, confirmAsk, shadow, toast,
+  Avatar, Button, Card, Divider, Empty, Icon, IconBtn, Input, LoadError, Loading, Pill, Row, Sheet, TopBar, Txt, confirmAsk, shadow, toast,
 } from '@/components/ui';
 
 export default function ListingScreen() {
@@ -39,9 +39,9 @@ export default function ListingScreen() {
 
   useEffect(() => { if (id) backend.recordView(id).catch(() => {}); }, [id]);
 
-  if (loading && !l) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}><Loading /></View>;
-  if (!l && error) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}><LoadError text={error} onRetry={reload} /></View>;
-  if (!l) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}><Empty icon="alert-circle" title="Ad not found" text="It may have been removed." /></View>;
+  if (loading && !l) return <View style={{ flex: 1, backgroundColor: c.bg }}><TopBar title="" /><Loading /></View>;
+  if (!l && error) return <View style={{ flex: 1, backgroundColor: c.bg }}><TopBar title="" /><LoadError text={error} onRetry={reload} /></View>;
+  if (!l) return <View style={{ flex: 1, backgroundColor: c.bg }}><TopBar title="" /><Empty icon="alert-circle" title="Ad not found" text="It may have been removed." /></View>;
 
   const mine = session?.userId === l.seller_id;
   const myOffer = board?.find(o => o.is_mine && isOpen(o));
@@ -160,7 +160,7 @@ export default function ListingScreen() {
         <Pill label={`${live.length} live`} tone={live.length ? 'ok' : 'muted'} />
       </Row>
       <Txt v="small" muted>Every offer on this ad is shown here, so everyone sees the real demand. Buyer names stay hidden until a deal.</Txt>
-      {!board?.length ? <Txt v="small" muted style={{ paddingVertical: 8 }}>{mine || l.status !== 'active' ? 'No offers yet.' : 'No offers yet. Be the first.'}</Txt> : null}
+      {!board ? <Txt v="small" muted style={{ paddingVertical: 8 }}>Loading offers...</Txt> : !board.length ? <Txt v="small" muted style={{ paddingVertical: 8 }}>{mine || l.status !== 'active' ? 'No offers yet.' : 'No offers yet. Be the first.'}</Txt> : null}
       {[...live, ...closed].map((o, i) => (
         <View key={o.id} style={{ gap: 8 }}>
           {i ? <Divider /> : null}
